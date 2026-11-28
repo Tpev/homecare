@@ -121,6 +121,11 @@ class User extends Authenticatable
         return $this->access_revoked_at === null && in_array($this->role, ['admin', 'customer_success'], true);
     }
 
+    public function canAccessCareRequests(): bool
+    {
+        return $this->access_revoked_at === null && in_array($this->role, ['admin', 'customer_success'], true);
+    }
+
     public function canViewAiSupportPilot(): bool
     {
         return $this->isAdministrator();

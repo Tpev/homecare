@@ -23,7 +23,7 @@
             <a href="{{ route('admin.requests.index') }}" wire:navigate>
                 <x-button color="slate" light class="w-full justify-center sm:w-auto" sm>Back to requests</x-button>
             </a>
-            <a href="{{ route('admin.users.show', $careRequest->family_user_id) }}" wire:navigate>
+            <a href="{{ auth()->user()->isAdministrator() ? route('admin.users.show', $careRequest->family_user_id) : route('customer-care.customer', $careRequest->family_user_id) }}" wire:navigate>
                 <x-button color="cyan" light class="w-full justify-center sm:w-auto" sm>Open family profile</x-button>
             </a>
         </div>

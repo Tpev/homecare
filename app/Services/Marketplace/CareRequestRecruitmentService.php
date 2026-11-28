@@ -181,8 +181,8 @@ class CareRequestRecruitmentService
             $request = CareRequest::query()->find($current->care_request_id);
             $caregiver = $request ? $this->eligibleCaregivers($request)->find($current->caregiver_user_id) : null;
             $reason = ! ($current->inviter?->canManageCustomerCare() && \App\Support\StaffAccess::allowsUser($current->inviter)
-                && ($current->inviter->isAdministrator() || $request?->staff_managed))
-                ? 'The inviting user no longer has administrator access.'
+                && ($current->inviter->canAccessCareRequests() || $request?->staff_managed))
+                ? 'The inviting user no longer has request access.'
                 : (! $request ? 'This job is no longer available.' : $this->unavailableReason($request));
             if (! $reason && (! $caregiver || ! $this->canReceiveRecruitment($caregiver))) {
                 $reason = 'The caregiver is no longer eligible, opted out, or already applied or received a family invitation.';
@@ -245,8 +245,8 @@ class CareRequestRecruitmentService
     private function authorize(User $admin, CareRequest $request): void
     {
         \App\Services\CustomerCare\CustomerCareAccess::authorize($admin);
-        if (! $admin->fresh()->isAdministrator() && ! $request->fresh()->staff_managed) {
-            throw new AuthorizationException('Only administrators can recruit caregivers.');
+        if (! $admin->fresh()->canAccessCareRequests() && ! $request->fresh()->staff_managed) {
+            throw new AuthorizationException('Request operations access is required to recruit caregivers.');
         }
     }
 

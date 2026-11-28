@@ -37,6 +37,11 @@ class CareRequestsIndex extends Component
         'perPage' => ['except' => 25],
     ];
 
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->fresh()?->canAccessCareRequests(), 403);
+    }
+
     public function updatingQ(): void
     {
         $this->resetPage();

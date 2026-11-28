@@ -35,13 +35,13 @@ class CareRequestShow extends Component
 
     public function mount(CareRequest $careRequest): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->careRequest = $this->loadRequest($careRequest->id);
     }
 
     public function forceRequestStatus(string $status): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         if (! in_array($status, [
             CareRequest::STATUS_DRAFT,
             CareRequest::STATUS_OPEN,
@@ -59,7 +59,7 @@ class CareRequestShow extends Component
 
     public function forceBookingStatus(string $status): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         if (! in_array($status, [
             CareBooking::STATUS_SCHEDULED,
             CareBooking::STATUS_IN_PROGRESS,
@@ -101,7 +101,7 @@ class CareRequestShow extends Component
 
     public function deleteRequest(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $id = $this->careRequest->id;
 
         try {
@@ -118,7 +118,7 @@ class CareRequestShow extends Component
 
     public function allowRegularCareCheckIn(BookingTrustService $trust): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->validate(['checkInOverrideReason' => ['required', 'string', 'min:8', 'max:1000']]);
         $booking = $this->careRequest->booking;
         if (! $booking?->care_plan_id) {
@@ -142,26 +142,26 @@ class CareRequestShow extends Component
 
     public function openRecruitmentPanel(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->refreshRequest();
         $this->showRecruitmentPanel = true;
     }
 
     public function closeRecruitmentPanel(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->showRecruitmentPanel = false;
     }
 
     public function updatedRecruitmentSearch(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->resetPage('recruitmentPage');
     }
 
     public function selectRecruitmentPage(CareRequestRecruitmentService $recruitment): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->validateRecruitmentSelection();
         $this->refreshRequest();
 
@@ -175,7 +175,7 @@ class CareRequestShow extends Component
 
     public function selectMatchingRecruitmentCaregivers(CareRequestRecruitmentService $recruitment): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->refreshRequest();
         $this->resetValidation('selectedRecruitmentCaregivers');
         $this->selectedRecruitmentCaregivers = $this->recruitmentCandidates($recruitment)
@@ -184,14 +184,14 @@ class CareRequestShow extends Component
 
     public function clearRecruitmentSelection(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->selectedRecruitmentCaregivers = [];
         $this->resetValidation('selectedRecruitmentCaregivers');
     }
 
     public function sendRecruitmentInvitations(CareRequestRecruitmentService $recruitment): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->validateRecruitmentSelection(required: true);
         $this->refreshRequest();
 
@@ -216,13 +216,13 @@ class CareRequestShow extends Component
 
     public function refreshRecruitment(): void
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->refreshRequest();
     }
 
     public function render(CareRecipientProfilePresenter $profiles, CareRequestRecruitmentService $recruitment, AdminCareRequestSchedule $schedules): View
     {
-        $this->authorizeAdmin();
+        $this->authorizeRequestAccess();
         $this->careRequest->loadMissing(AdminCareRequestSchedule::relations());
         $recruitmentCounts = $this->recruitmentHistory()->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')->pluck('aggregate', 'status');
@@ -242,9 +242,9 @@ class CareRequestShow extends Component
         ]);
     }
 
-    private function authorizeAdmin(): void
+    private function authorizeRequestAccess(): void
     {
-        abort_unless(auth()->user()?->isAdministrator(), 403);
+        abort_unless(auth()->user()?->fresh()?->canAccessCareRequests(), 403);
     }
 
     private function validateRecruitmentSelection(bool $required = false): void

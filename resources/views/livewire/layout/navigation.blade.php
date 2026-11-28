@@ -161,6 +161,10 @@ new class extends Component
         ];
         $customerCareNavLinks = [
             $customerCareLink,
+            ...($user?->canAccessCareRequests() ? [[
+                'label' => 'Care requests', 'href' => route('admin.requests.index'),
+                'active' => request()->routeIs('admin.requests.*'),
+            ]] : []),
             ['label' => 'Customer onboarding', 'href' => route('admin.customer-onboarding.index'),
                 'active' => request()->routeIs('admin.customer-onboarding.*', 'admin.family-onboarding.*')],
             $giftPurchasesLink,

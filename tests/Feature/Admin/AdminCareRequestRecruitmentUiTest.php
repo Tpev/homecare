@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AdminCareRequestRecruitmentUiTest extends TestCase
@@ -26,9 +27,10 @@ class AdminCareRequestRecruitmentUiTest extends TestCase
         Queue::fake();
     }
 
-    public function test_admin_searches_selects_and_queues_emails_without_preview_or_family_invitation(): void
+    #[DataProvider('requestStaffRoles')]
+    public function test_staff_searches_selects_and_queues_emails_without_preview_or_family_invitation(string $role): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => $role]);
         $request = $this->createRequest();
         $caregiver = $this->createCaregiver('Sarah Selected');
         $this->createCaregiver('Other Caregiver');
@@ -61,6 +63,11 @@ class AdminCareRequestRecruitmentUiTest extends TestCase
         ]);
         $this->assertDatabaseCount('care_request_applications', 0);
         $this->assertDatabaseCount('care_request_invitations', 0);
+    }
+
+    public static function requestStaffRoles(): array
+    {
+        return [['admin'], ['customer_success']];
     }
 
     public function test_bulk_selection_caps_at_one_hundred_and_keeps_selections_across_pages_and_searches(): void

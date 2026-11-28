@@ -57,6 +57,21 @@ class CareRequestRecruitmentTest extends TestCase
         $this->assertDatabaseCount('care_request_invitations', 0);
     }
 
+    public function test_customer_success_can_recruit_for_customer_managed_requests(): void
+    {
+        $staff = User::factory()->create(['role' => 'customer_success']);
+        $request = $this->request();
+        $caregiver = $this->caregiver();
+        $service = app(CareRequestRecruitmentService::class);
+
+        $this->assertSame(['queued' => 1, 'skipped' => 0], $service->enqueue($staff, $request, [$caregiver->id]));
+        $recruitment = CareRequestRecruitment::query()->sole();
+        $service->send($recruitment);
+
+        $this->assertSame('sent', $recruitment->fresh()->status);
+        Notification::assertSentToTimes($caregiver, MarketplaceEventNotification::class, 1);
+    }
+
     public function test_stale_admin_role_is_reauthorized_at_enqueue(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);

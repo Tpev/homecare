@@ -34,7 +34,7 @@ class CareRecipientProfilePresenter
             return null;
         }
 
-        if ($viewer->isAdministrator()
+        if ($viewer->canAccessCareRequests()
             || ($viewer->role === 'family' && $this->familyAccounts->canAccessRecord($viewer, $request))) {
             return $version->assigned_snapshot;
         }
