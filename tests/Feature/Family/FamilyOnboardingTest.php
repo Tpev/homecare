@@ -50,6 +50,7 @@ class FamilyOnboardingTest extends TestCase
         config([
             'family_onboarding.timezone' => 'America/New_York',
             'marketplace.ops_alert_recipients' => ['ops@example.com', 'OPS@example.com'],
+            'marketplace.family_ops_alert_recipients' => [],
         ]);
         Mail::fake();
         Queue::fake();
@@ -57,9 +58,9 @@ class FamilyOnboardingTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-09-16 10:00:00', 'America/New_York'));
     }
 
-    private function enrolled(): User
+    private function enrolled(string $phone = '(984) 400-4008'): User
     {
-        $user = User::factory()->create(['role' => 'family', 'phone' => '(984) 400-4008']);
+        $user = User::factory()->create(['role' => 'family', 'phone' => $phone]);
         DB::transaction(fn () => app(FamilyOnboardingService::class)->enrollRegistration($user));
         $this->actingAs($user);
 
@@ -81,7 +82,7 @@ class FamilyOnboardingTest extends TestCase
         $service = app(FamilyOnboardingService::class);
         $record = $service->forOwner($user);
         for ($step = 1; $step <= 4; $step++) {
-            $record = $service->saveStep($user, $this->answers($overrides), $step, $record->revision);
+            $record = $service->saveStep($user, $this->answers(['phone' => $user->phone, ...$overrides]), $step, $record->revision);
         }
 
         return $record;
@@ -350,8 +351,8 @@ class FamilyOnboardingTest extends TestCase
     public function test_either_onboarding_answer_can_fill_the_profile_without_requiring_the_other(): void
     {
         $task = CareTask::query()->create(['name' => 'Companionship']);
-        foreach ([['care_notes' => ''], ['care_preferences' => '']] as $overrides) {
-            $record = $this->completed($this->enrolled(), $overrides);
+        foreach ([['care_notes' => ''], ['care_preferences' => '']] as $index => $overrides) {
+            $record = $this->completed($this->enrolled('(984) 400-400'.($index + 8)), $overrides);
             Livewire::test(CreateCareRequestWizard::class)->assertSet('createQuickCareProfile', true)
                 ->set('quick_profile_sharing_acknowledged', true)->set('selectedTasks', [$task->id])
                 ->set('requested_start_date', '2026-09-25')->set('requested_start_time', '10:00')
@@ -468,10 +469,26 @@ class FamilyOnboardingTest extends TestCase
         config(['marketplace.ops_alert_recipients' => []]);
         $record = $this->completed($this->enrolled());
         $this->assertSame('blocked', $record->deliveries()->sole()->status);
-        config(['marketplace.ops_alert_recipients' => ['ops@example.com']]);
+        config(['marketplace.family_ops_alert_recipients' => ['customer-success@carelolo.com']]);
         app(FamilyOnboardingDeliveryService::class)->recover();
         $this->assertSame(1, $record->deliveries()->where('status', 'pending')->count());
         $this->assertSame(1, $record->deliveries()->where('status', 'superseded')->count());
+        $this->assertSame('customer-success@carelolo.com', $record->deliveries()->where('status', 'pending')->sole()->recipient);
+    }
+
+    public function test_completed_onboarding_includes_customer_success_once_and_preserves_operations_recipients(): void
+    {
+        config(['marketplace.family_ops_alert_recipients' => ['customer-success@carelolo.com', ' OPS@example.com ', 'CUSTOMER-SUCCESS@carelolo.com']]);
+        $record = $this->completed($this->enrolled());
+        $service = app(FamilyOnboardingDeliveryService::class);
+        $service->createIntents($record);
+        $this->assertEqualsCanonicalizing(['ops@example.com', 'customer-success@carelolo.com'], $record->deliveries()->pluck('recipient')->all());
+        foreach ($record->deliveries as $delivery) {
+            $service->send($delivery->id);
+            $service->send($delivery->id);
+        }
+        Mail::assertSent(FamilyOnboardingCompletedMail::class, 2);
+        Mail::assertSent(FamilyOnboardingCompletedMail::class, fn ($mail) => $mail->hasTo('customer-success@carelolo.com'));
     }
 
     private function rejectingTransport(string $message): void
@@ -669,7 +686,7 @@ class FamilyOnboardingTest extends TestCase
     public function test_admin_can_filter_and_search_enrolled_and_non_enrolled_families(): void
     {
         $completed = $this->completed($this->enrolled());
-        $pendingUser = $this->enrolled();
+        $pendingUser = $this->enrolled('(984) 400-4009');
         $pendingAccount = app(FamilyAccountContext::class)->account($pendingUser);
         $legacy = User::factory()->create(['role' => 'family', 'email' => 'legacy-family@example.test']);
         $legacyAccount = app(FamilyAccountContext::class)->account($legacy);

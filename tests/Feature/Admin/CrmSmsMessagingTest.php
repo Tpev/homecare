@@ -223,21 +223,22 @@ class CrmSmsMessagingTest extends TestCase
             $this->assertStringNotContainsString('<script>', $html);
 
             return $mail->hasTo($admin->email) && $mail->hasTo($secondAdmin->email) && $mail->hasTo($johnny->email)
-                && $mail->hasTo('peverelli.t@gmail.com') && count($mail->to) === 4
+                && ! $mail->hasTo('peverelli.t@gmail.com') && count($mail->to) === 3
                 && ! $mail->hasTo($sales->email) && ! $mail->hasTo($family->email);
         });
         Mail::assertSent(IncomingSmsMail::class, 1);
         $this->assertNotNull($message->inbound_notified_at);
     }
 
-    public function test_personal_email_receives_incoming_sms_without_an_account_and_is_not_duplicated_with_one(): void
+    public function test_personal_email_is_excluded_from_incoming_sms_with_or_without_an_admin_account(): void
     {
+        $admin = User::factory()->create(['role' => 'admin']);
         $this->signedPost('webhooks.twilio.sms', $this->incoming())->assertOk();
 
         User::factory()->create(['role' => 'admin', 'email' => 'Peverelli.T@gmail.com']);
         $this->signedPost('webhooks.twilio.sms', $this->incoming(['MessageSid' => 'SM_second_incoming']))->assertOk();
 
-        $this->assertCount(2, Mail::sent(IncomingSmsMail::class, fn ($mail) => $mail->hasTo('peverelli.t@gmail.com') && count($mail->to) === 1
+        $this->assertCount(2, Mail::sent(IncomingSmsMail::class, fn ($mail) => ! $mail->hasTo('peverelli.t@gmail.com') && $mail->hasTo($admin->email) && count($mail->to) === 1
         ));
         Mail::assertSent(IncomingSmsMail::class, 2);
         $this->assertSame(2, SmsMessage::whereNotNull('inbound_notified_at')->count());
@@ -245,7 +246,7 @@ class CrmSmsMessagingTest extends TestCase
 
     public function test_excluded_incoming_sms_recipients_are_filtered_for_matched_and_unmatched_numbers(): void
     {
-        foreach ([' Test@Test.com ', 'CharlesPP42@gmail.com', 'caller@example.com', 'sdr1@carelolo.com'] as $email) {
+        foreach ([' Test@Test.com ', 'CharlesPP42@gmail.com', 'caller@example.com', 'sdr1@carelolo.com', ' Peverelli.T@gmail.com '] as $email) {
             User::factory()->create(['role' => 'sdr', 'email' => $email]);
         }
         $admin = User::factory()->create(['role' => 'admin']);
@@ -254,7 +255,7 @@ class CrmSmsMessagingTest extends TestCase
         $this->signedPost('webhooks.twilio.sms', $this->incoming(['MessageSid' => 'SM_other', 'From' => '+19195559998']))->assertOk();
         Mail::assertSent(IncomingSmsMail::class, 2);
         foreach (Mail::sent(IncomingSmsMail::class) as $mail) {
-            $this->assertEqualsCanonicalizing([$admin->email, 'peverelli.t@gmail.com'], array_column($mail->to, 'address'));
+            $this->assertEqualsCanonicalizing([$admin->email], array_column($mail->to, 'address'));
         }
     }
 

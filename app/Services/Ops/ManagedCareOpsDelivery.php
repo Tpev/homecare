@@ -20,6 +20,11 @@ class ManagedCareOpsDelivery
             if (! $event || $event->status !== 'pending' || $event->available_at->isFuture()) {
                 return null;
             }
+            if (app(ManagedCareOpsCatalog::class)->isPaymentEvent($event)) {
+                $event->update(['status' => 'skipped', 'last_error' => null]);
+
+                return null;
+            }
             $event->update(['status' => 'sending', 'sending_at' => now(), 'attempts' => $event->attempts + 1]);
 
             return $event;

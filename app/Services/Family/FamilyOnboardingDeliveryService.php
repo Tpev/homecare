@@ -17,7 +17,7 @@ class FamilyOnboardingDeliveryService
 {
     public function createIntents(FamilyOnboarding $record): void
     {
-        $recipients = app(OpsAlertService::class)->recipients();
+        $recipients = app(OpsAlertService::class)->familyRecipients();
         foreach ($recipients ?: [''] as $recipient) {
             $delivery = $record->deliveries()->firstOrCreate(['recipient' => strtolower($recipient)], [
                 'status' => $recipient === '' ? 'blocked' : 'pending',
@@ -56,7 +56,7 @@ class FamilyOnboardingDeliveryService
     {
         FamilyOnboardingDelivery::query()->where('status', 'sending')->where('claimed_at', '<', now()->subMinutes(15))
             ->update(['status' => 'unconfirmed', 'last_error_code' => 'worker_interrupted']);
-        if (app(OpsAlertService::class)->recipients() !== []) {
+        if (app(OpsAlertService::class)->familyRecipients() !== []) {
             FamilyOnboardingDelivery::query()->where('status', 'blocked')->where('last_error_code', 'missing_recipients')->with('onboarding')->limit($limit)->get()
                 ->each(function ($delivery) {
                     DB::transaction(function () use ($delivery) {

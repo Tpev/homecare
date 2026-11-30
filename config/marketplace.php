@@ -32,6 +32,10 @@ return [
         static fn (string $email): string => trim($email),
         explode(',', (string) env('MARKETPLACE_OPS_ALERT_RECIPIENTS', 'peverelli.t@gmail.com,hello@carelolo.com'))
     ))),
+    'family_ops_alert_recipients' => array_values(array_filter(array_map(
+        static fn (string $email): string => trim($email),
+        explode(',', (string) env('MARKETPLACE_FAMILY_OPS_ALERT_RECIPIENTS', 'customer-success@carelolo.com'))
+    ))),
     // Redirect legacy values that may still exist in a deployed environment's cached configuration.
     'ops_alert_recipient_replacements' => [
         'cpetrinipoli@hub.healthcare' => 'hello@carelolo.com',

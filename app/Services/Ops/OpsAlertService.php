@@ -35,7 +35,7 @@ class OpsAlertService
 
     public function notifyFamilyRegistered(User $user): void
     {
-        $recipients = $this->recipients();
+        $recipients = $this->familyRecipients();
         if ($recipients === []) {
             return;
         }
@@ -123,7 +123,19 @@ class OpsAlertService
 
     public function recipients(): array
     {
-        $configured = (array) config('marketplace.ops_alert_recipients', []);
+        return $this->normalizeRecipients((array) config('marketplace.ops_alert_recipients', []));
+    }
+
+    public function familyRecipients(): array
+    {
+        return $this->normalizeRecipients(array_merge(
+            (array) config('marketplace.ops_alert_recipients', []),
+            (array) config('marketplace.family_ops_alert_recipients', [])
+        ));
+    }
+
+    private function normalizeRecipients(array $configured): array
+    {
         $replacements = collect((array) config('marketplace.ops_alert_recipient_replacements', []))
             ->mapWithKeys(static fn ($replacement, $legacy): array => [
                 strtolower(trim((string) $legacy)) => trim((string) $replacement),

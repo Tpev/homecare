@@ -20,12 +20,11 @@ The following meaningful events generate Slack notices for managed requests and 
 | Recruitment | New or updated application, shortlist, rejection, withdrawal, hire, other applicants closed; invitation sent, accepted, declined, cancelled or expired |
 | Conversation | Caregiver and staff messages; edited messages |
 | Visit | Booking created, rescheduled, check-in, pause/resume, checkout, hours submitted/approved, cancellation, replacement release, no-show and dispute changes |
-| Changes | Reschedule/cancellation proposals and decisions, time corrections and reported extra care, including review/payment/escalation outcomes |
-| Recurring care | Plan and payment state, schedule/counterproposal, pause/resume/end, schedule-change/extra-visit proposals and decisions |
-| Payment | Card authorization, capture, failure, refund and payout state; prepaid reservation/shortfall/release, settlement, holds and payment operation state |
+| Changes | Reschedule/cancellation proposals and decisions, time corrections and reported extra care, including review and escalation outcomes |
+| Recurring care | Plan state, schedule/counterproposal, pause/resume/end, schedule-change/extra-visit proposals and decisions |
 | Follow-up | Incident, linked support ticket/reply, internal support note, staff follow-up note |
 
-A recurring generation run groups up to 20 newly generated visits in each notice, with a date/time and authenticated link for every visit. The generated assignment records do not produce false “new applicant” notices. Actual payment changes remain separate notices.
+A recurring generation run groups up to 20 newly generated visits in each notice, with a date/time and authenticated link for every visit. The generated assignment records do not produce false “new applicant” notices. Payment, refund, payout, prepaid coverage, settlement, and payment-only recurring-care updates do not generate Ops notices. Previously queued payment notices are marked `skipped` without contacting Slack.
 
 Page views, read markers, timestamps, unchanged saves and repeated provider updates do not create notices. Existing records are not backfilled on deployment. Ordinary family self-service requests keep their existing new-request and hired-caregiver notices.
 
@@ -49,7 +48,7 @@ Page views, read markers, timestamps, unchanged saves and repeated provider upda
 >
 > **Open conversation** · **Open request**
 
-Names/IDs above are illustrative. Each notice identifies the family, original request title/ID, caregiver (or unassigned), actor or automatic system update, schedule with timezone, booking ID when applicable, event time and suggested next action. Status and schedule changes include before/after details. Payment notices may include amounts and prepaid minutes, but never card credentials or provider secrets.
+Names/IDs above are illustrative. Each notice identifies the family, original request title/ID, caregiver (or unassigned), actor or automatic system update, schedule with timezone, booking ID when applicable, event time and suggested next action. Status and schedule changes include before/after details. Payment amounts, prepaid balances, and payment-only status changes are excluded.
 
 Buttons open the existing authenticated CS workspace, including the particular conversation, applicant, booking, recurring care or internal notes. They do not hire, charge, cancel or send messages directly from Slack. Full message text, internal notes, incident explanations, clinical/access notes and street addresses remain inside LoLo. A request's title is included, so use an operational title.
 

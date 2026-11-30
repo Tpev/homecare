@@ -19,6 +19,7 @@ class SendIncomingSmsAlert implements ShouldQueue
         'charlespp42@gmail.com',
         'caller@example.com',
         'sdr1@carelolo.com',
+        'peverelli.t@gmail.com',
     ];
 
     public int $tries = 5;
@@ -45,7 +46,6 @@ class SendIncomingSmsAlert implements ShouldQueue
         }
 
         $recipients = \App\Support\StaffAccess::allowed(User::query())->whereIn('role', ['admin', 'sdr'])->pluck('email')
-            ->push('peverelli.t@gmail.com')
             ->map(fn ($email) => strtolower(trim((string) $email)))
             ->diff(self::EXCLUDED_EMAILS)
             ->reject(fn ($email) => \App\Support\StaffAccess::blocksEmail($email))

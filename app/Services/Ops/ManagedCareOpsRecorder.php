@@ -57,6 +57,11 @@ class ManagedCareOpsRecorder
             return;
         }
         $changed = $created ? $definition[1] : array_values(array_intersect(array_keys($model->getChanges()), $definition[1]));
+        if (! $created && in_array('status', $changed)
+            && $model->getRawOriginal('status') !== $model->status
+            && $this->catalog->operationalStatus($model, (string) $model->getRawOriginal('status')) === $this->catalog->operationalStatus($model, (string) $model->status)) {
+            $changed = array_values(array_diff($changed, ['status']));
+        }
         if (! $changed || ($model instanceof M\CareRequest && $model->is_system_generated)) {
             return;
         }
@@ -225,7 +230,8 @@ class ManagedCareOpsRecorder
             $details[] = 'Support ticket #'.$model->support_ticket_id;
         }
         if (! $created && in_array('status', $changed)) {
-            $details[] = 'Status: '.$this->catalog->label((string) $model->getRawOriginal('status')).' → '.$this->catalog->label((string) $model->status);
+            $details[] = 'Status: '.$this->catalog->label($this->catalog->operationalStatus($model, (string) $model->getRawOriginal('status')))
+                .' → '.$this->catalog->label($this->catalog->operationalStatus($model, (string) $model->status));
         }
         foreach ([['scheduled_start_at', 'scheduled_end_at'], ['requested_start_at', 'requested_end_at'], ['proposed_start_at', 'proposed_end_at'], ['proposed_started_at', 'proposed_completed_at']] as [$start, $end]) {
             if (($created || array_intersect([$start, $end], $changed)) && ($model->getAttribute($start) || $model->getRawOriginal($start))) {
@@ -271,14 +277,7 @@ class ManagedCareOpsRecorder
                 $details[] = $this->catalog->label($field).': '.(! $created ? substr((string) $model->getRawOriginal($field), 0, 10).' → ' : '').substr((string) $model->getAttribute($field), 0, 10);
             }
         }
-        if ($model instanceof M\CareBookingPayment) {
-            foreach (['amount_authorized_cents' => 'Authorized', 'amount_captured_cents' => 'Captured', 'amount_refunded_cents' => 'Refunded'] as $field => $label) {
-                if ((int) $model->getAttribute($field) > 0) {
-                    $details[] = $label.': '.strtoupper($model->currency ?: 'usd').' '.number_format($model->getAttribute($field) / 100, 2);
-                }
-            }
-        }
-        foreach (['worked_minutes' => 'Actual care minutes', 'proposed_worked_minutes' => 'Proposed care minutes', 'reserved_minutes' => 'Reserved prepaid minutes', 'shortfall_minutes' => 'Minutes needing payment', 'prepaid_minutes' => 'Prepaid minutes used', 'card_minutes' => 'Minutes paid separately'] as $field => $label) {
+        foreach (['worked_minutes' => 'Actual care minutes', 'proposed_worked_minutes' => 'Proposed care minutes'] as $field => $label) {
             if (($created || in_array($field, $changed)) && $model->getAttribute($field) !== null) {
                 $details[] = $label.': '.(! $created ? (int) $model->getRawOriginal($field).' → ' : '').(int) $model->getAttribute($field);
             }

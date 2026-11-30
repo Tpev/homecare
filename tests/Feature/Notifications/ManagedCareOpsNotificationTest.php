@@ -180,7 +180,7 @@ class ManagedCareOpsNotificationTest extends TestCase
         $this->assertSame(3, M\ManagedCareOpsEvent::count());
     }
 
-    public function test_card_payment_statuses_refunds_and_duplicate_provider_updates(): void
+    public function test_card_payment_statuses_and_refunds_do_not_generate_ops_alerts(): void
     {
         $booking = $this->booking();
         $payment = M\CareBookingPayment::create(['care_booking_id' => $booking->id, 'family_user_id' => $this->family->id,
@@ -190,12 +190,9 @@ class ManagedCareOpsNotificationTest extends TestCase
         $payment->update(['status' => 'captured', 'amount_captured_cents' => 9300]);
         $payment->update(['status' => 'captured', 'amount_captured_cents' => 9300]);
         $payment->update(['status' => 'refunded', 'amount_refunded_cents' => 9300]);
-        $this->assertSame(3, M\ManagedCareOpsEvent::count());
-        $text = $this->payloads();
-        foreach (['Card payment · Failed', 'Card payment · Captured', 'Card payment · Refunded', 'USD 93.00', '#'.$booking->id] as $value) {
-            $this->assertStringContainsString($value, $text);
-        }
-        $this->assertStringNotContainsString('PRIVATE STRIPE ERROR', $text);
+        $this->assertSame('refunded', $payment->fresh()->status);
+        $this->assertSame(0, M\ManagedCareOpsEvent::count());
+        Queue::assertNotPushed(SendManagedCareOpsNotification::class);
     }
 
     public function test_recurring_materialization_groups_generated_visits_and_repeat_run_is_quiet(): void
@@ -287,6 +284,20 @@ class ManagedCareOpsNotificationTest extends TestCase
         $this->assertSame('sent', $event->fresh()->status);
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->data() === $event->payload);
+    }
+
+    public function test_previously_queued_payment_alerts_are_skipped_without_posting_or_retrying(): void
+    {
+        $event = $this->event();
+        foreach (['payment', 'care_hours', 'settlement', 'care_hours_payment', 'plan'] as $kind) {
+            $event->update(['status' => 'pending', 'event_key' => $kind,
+                'payload' => ['text' => $kind === 'plan' ? 'Recurring care payment · Action required · Family · Request #1' : 'Provider update']]);
+            app(ManagedCareOpsDelivery::class)->deliver($event->id);
+            app(ManagedCareOpsDelivery::class)->deliver($event->id);
+            $this->assertSame('skipped', $event->fresh()->status);
+            $this->assertSame(0, $event->fresh()->attempts);
+        }
+        Http::assertNothingSent();
     }
 
     public function test_known_rejection_retries_without_replaying_success(): void
@@ -398,7 +409,7 @@ class ManagedCareOpsNotificationTest extends TestCase
         $this->assertStringNotContainsString('PRIVATE', $this->payloads());
     }
 
-    public function test_prepaid_coverage_operations_and_settlement_follow_the_same_booking(): void
+    public function test_prepaid_coverage_operations_and_settlement_do_not_generate_ops_alerts(): void
     {
         $booking = $this->booking();
         $account = M\CareHourAccount::create(['family_account_id' => $this->request->family_account_id, 'display_name' => 'Family wallet']);
@@ -414,18 +425,35 @@ class ManagedCareOpsNotificationTest extends TestCase
         $operation->update(['status' => 'failed', 'last_error' => 'PRIVATE PROVIDER ERROR']);
         // The reconciliation service deliberately uses a revision-guarded bulk update.
         DB::transaction(function () use ($settlement): void {
-            M\CareHourSettlement::whereKey($settlement->id)->where('revision', $settlement->revision)->update(['status' => 'settled']);
+            $settlement->refresh();
+            $this->assertSame(1, M\CareHourSettlement::whereKey($settlement->id)->where('revision', $settlement->revision)->update(['status' => 'settled']));
             app(ManagedCareOpsRecorder::class)->recordChanges($settlement, ['status' => 'settled']);
         });
-        $this->assertSame(6, M\ManagedCareOpsEvent::count());
-        foreach (M\ManagedCareOpsEvent::all() as $event) {
-            $this->assertSame($booking->id, $event->care_booking_id);
-            $this->assertSame($this->request->id, $event->care_request_id);
-        }
-        foreach (['Reserved prepaid minutes: 120', 'Minutes needing payment: 0 → 30', 'Prepaid Transfer · Failed', 'Pending → Settled'] as $value) {
-            $this->assertStringContainsString($value, $this->payloads());
-        }
-        $this->assertStringNotContainsString('PRIVATE PROVIDER ERROR', $this->payloads());
+        $this->assertSame('settled', $settlement->fresh()->status);
+        $this->assertSame('failed', $operation->fresh()->status);
+        $this->assertSame('payment_attention', $funding->fresh()->status);
+        $this->assertSame(0, M\ManagedCareOpsEvent::count());
+        Queue::assertNotPushed(SendManagedCareOpsNotification::class);
+    }
+
+    public function test_payment_only_plan_updates_are_quiet_but_schedule_changes_and_pauses_still_notify(): void
+    {
+        $plan = $this->plan();
+        $application = $this->application();
+        $this->enable();
+        $application->update(['proposed_rate' => 32]);
+        $plan->update(['payment_status' => 'action_required']);
+        $plan->update(['status' => 'payment_attention']);
+        $plan->update(['status' => 'active', 'payment_status' => 'authorized']);
+        $this->assertSame(0, M\ManagedCareOpsEvent::count());
+        $plan->update(['status' => 'payment_attention', 'payment_status' => 'action_required', 'schedule_start_time' => '09:00']);
+        $this->assertStringContainsString('Recurring schedule updated', $this->payloads());
+        $this->assertStringNotContainsString('🔴', $this->payloads());
+        $plan->update(['status' => 'paused']);
+        $this->assertSame(2, M\ManagedCareOpsEvent::count());
+        $this->assertStringContainsString('Recurring care Paused', $this->payloads());
+        $this->assertStringContainsString('Active → Paused', $this->payloads());
+        $this->assertStringNotContainsString('Payment', $this->payloads());
     }
 
     public function test_support_updates_and_internal_replies_keep_private_contents_in_lolo(): void

@@ -37,7 +37,7 @@ The command is safe to repeat, reuses matching leads/notes, and sends no registr
 
 ## Admin email delivery
 
-The immutable submitted snapshot supplies every form answer and account contact detail. Emails use the existing operations recipient configuration, replacement rules and LoLo template. The existing registration alert remains separate.
+The immutable submitted snapshot supplies every form answer and account contact detail. Emails use the existing operations recipients plus `MARKETPLACE_FAMILY_OPS_ALERT_RECIPIENTS` (default `customer-success@carelolo.com`), with the existing replacement rules and LoLo template. The separate new-family registration alert uses the same combined recipient list. Addresses are deduplicated case-insensitively; other operations alerts retain their existing recipients.
 
 Delivery intents commit with the form; jobs contain only their delivery ID. A scheduled recovery command dispatches pending work if the initial queue dispatch fails. Database claiming and per-submission/per-recipient uniqueness prevent normal duplicate sends. A ten-minute dispatch lease limits redundant queue jobs during an outage.
 

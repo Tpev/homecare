@@ -51,8 +51,8 @@ class RegistrationNotificationDeliveryTest extends TestCase
         $this->assertCount(2, $messages, 'Signup should send one operations alert and one family welcome.');
         $operations = collect($messages)->where('subject', '[LoLo Care] New family registration: linda@example.test');
         $this->assertCount(1, $operations);
-        $this->assertEqualsCanonicalizing(['ops@example.test', 'backup@example.test'], $operations->sole()['recipients']);
-        foreach (['ops@example.test', 'backup@example.test'] as $recipient) {
+        $this->assertEqualsCanonicalizing(['ops@example.test', 'backup@example.test', 'customer-success@carelolo.com'], $operations->sole()['recipients']);
+        foreach (['ops@example.test', 'backup@example.test', 'customer-success@carelolo.com'] as $recipient) {
             $this->assertSame(1, $operations->sum(fn ($message) => count(array_filter(
                 $message['recipients'], fn ($address) => $address === $recipient,
             ))));
