@@ -611,6 +611,7 @@ class ManageCareRequest extends Component
                     ]
                 );
 
+                app(\App\Services\Booking\StaffCaregiverRemovalService::class)->linkReplacementBooking($booking, $this->requestItem);
                 app(BookingTrustService::class)->seedTaskChecks($booking, $this->requestItem->fresh(['tasks']));
                 app(BookingTrustService::class)->recordEvent(
                     $booking,

@@ -6,6 +6,7 @@ use App\Models\CareBooking;
 use App\Models\CareRequest;
 use App\Models\CareRequestRecruitment;
 use App\Services\Booking\BookingTrustService;
+use App\Services\Booking\StaffCaregiverRemovalService;
 use App\Services\CareHours\PrepaidBookingFundingService;
 use App\Services\CareHours\PrepaidBookingSettlementService;
 use App\Services\CareRecipientProfiles\CareRecipientProfilePresenter;
@@ -32,6 +33,41 @@ class CareRequestShow extends Component
     public string $recruitmentSearch = '';
 
     public array $selectedRecruitmentCaregivers = [];
+
+    public ?int $removalBookingId = null;
+
+    public string $removalScope = 'visit';
+
+    public string $removalReason = '';
+
+    public ?int $replacementRequestId = null;
+
+    public function startCaregiverRemoval(int $bookingId, StaffCaregiverRemovalService $removals): void
+    {
+        $this->authorizeRequestAccess();
+        $removals->bookingsForRequest($this->careRequest)->findOrFail($bookingId);
+        $this->removalBookingId = $bookingId;
+        $this->removalScope = 'visit';
+        $this->removalReason = '';
+        $this->resetValidation();
+    }
+
+    public function cancelCaregiverRemoval(): void
+    {
+        $this->removalBookingId = null;
+        $this->resetValidation();
+    }
+
+    public function removeCaregiver(StaffCaregiverRemovalService $removals): void
+    {
+        $this->authorizeRequestAccess();
+        $this->validate(['removalBookingId' => ['required', 'integer']]);
+        $replacement = $removals->remove(auth()->user(), $this->careRequest, $this->removalBookingId, $this->removalScope, $this->removalReason);
+        $this->replacementRequestId = $replacement->id;
+        $this->removalBookingId = null;
+        $this->refreshRequest();
+        session()->flash('status', 'Caregiver removed. Job #'.$replacement->id.' is open for a replacement.');
+    }
 
     public function mount(CareRequest $careRequest): void
     {
@@ -228,6 +264,13 @@ class CareRequestShow extends Component
             ->groupBy('status')->pluck('aggregate', 'status');
 
         return view('livewire.admin.care-request-show', [
+            'removableBookings' => app(StaffCaregiverRemovalService::class)->bookingsForRequest($this->careRequest)
+                ->where('status', CareBooking::STATUS_SCHEDULED)->whereNull('replacement_released_at')
+                ->where('scheduled_start_at', '>', now())->with(['caregiver', 'carePlan'])
+                ->orderBy('scheduled_start_at')->paginate(10, ['*'], 'removalVisitsPage'),
+            'removalBooking' => $this->removalBookingId
+                ? app(StaffCaregiverRemovalService::class)->bookingsForRequest($this->careRequest)
+                    ->with(['caregiver', 'carePlan'])->find($this->removalBookingId) : null,
             'schedule' => $schedules->present($this->careRequest),
             'careProfileSnapshot' => $profiles->forCareRequest(auth()->user(), $this->careRequest),
             'recruitmentUnavailableReason' => $recruitment->unavailableReason($this->careRequest),

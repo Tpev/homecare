@@ -352,6 +352,9 @@ prepaid_wallet_compatibility_files() {
 database/migrations/2026_10_30_000100_create_care_hour_family_wallets.php
 database/migrations/2026_11_10_000100_add_customer_care_management.php
 database/migrations/2026_11_27_000100_add_care_assistance_prepaid_credits.php
+database/migrations/2026_11_30_000100_add_request_replacement_booking_link.php
+app/Services/Booking/StaffCaregiverRemovalService.php
+resources/views/livewire/admin/partials/caregiver-removal.blade.php
 app/Console/Commands/CreateCustomerSuccessUser.php
 app/Models/CareRequestConversation.php
 app/Http/Controllers/CustomerCareController.php

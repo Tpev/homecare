@@ -103,6 +103,7 @@ class CareRequestHiringService
                     'expected_minutes' => ($start && $end) ? max(0, (int) $start->diffInMinutes($end, false)) : null,
                 ],
             );
+            app(\App\Services\Booking\StaffCaregiverRemovalService::class)->linkReplacementBooking($booking, $lockedRequest);
             $this->trust->seedTaskChecks($booking, $lockedRequest);
             $this->trust->recordEvent($booking, ($staffActor ?? $family)->id, ($staffActor ?? $family)->role, 'booking_hired', [
                 'application_id' => $lockedApplication->id,

@@ -33,7 +33,11 @@ class CarePlanOccurrenceService
     public function materialize(CarePlan $plan, bool $dryRun = false, ?Carbon $through = null): array
     {
         return app(\App\Services\Ops\ManagedCareOpsRecorder::class)->batchOccurrences($plan,
-            fn () => $this->materializeOccurrences($plan, $dryRun, $through));
+            fn () => $dryRun
+                ? $this->materializeOccurrences($plan->fresh(), true, $through)
+                : DB::transaction(fn () => $this->materializeOccurrences(
+                    CarePlan::lockForUpdate()->findOrFail($plan->id), false, $through
+                ), 3));
     }
 
     private function materializeOccurrences(CarePlan $plan, bool $dryRun, ?Carbon $through): array
@@ -603,7 +607,8 @@ class CarePlanOccurrenceService
     {
         $reason = (string) $booking->cancellation_reason;
 
-        return ($booking->care_arrangement_need_id && $reason !== 'Schedule changed with caregiver approval.')
+        return $booking->replacement_released_at !== null
+            || ($booking->care_arrangement_need_id && $reason !== 'Schedule changed with caregiver approval.')
             || $reason === 'Skipped by family. Regular care continues.'
             || str_starts_with($reason, 'Shared care:')
             || $reason === 'Regular care paused by family.'

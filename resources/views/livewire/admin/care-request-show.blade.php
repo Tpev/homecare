@@ -11,6 +11,14 @@
         <x-alert color="red">{{ $message }}</x-alert>
     @enderror
 
+    @error('caregiverRemoval')
+        <x-alert color="red">{{ $message }}</x-alert>
+    @enderror
+
+    @if($replacementRequestId)
+        <a href="{{ route('admin.requests.show', $replacementRequestId) }}" wire:navigate class="inline-flex rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white hover:bg-cyan-800">Open replacement job #{{ $replacementRequestId }}</a>
+    @endif
+
     <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div>
             <h1 class="text-xl font-semibold">Request #{{ $careRequest->id }} Operations</h1>
@@ -28,6 +36,8 @@
             </a>
         </div>
     </div>
+
+    @include('livewire.admin.partials.caregiver-removal')
 
     <x-card>
         <x-slot:header>
