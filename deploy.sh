@@ -361,6 +361,9 @@ app/Http/Controllers/CustomerCareController.php
 app/Http/Middleware/EnsureCustomerCareAccess.php
 app/Services/CustomerCare/CustomerCareAccess.php
 app/Services/CustomerCare/ManagedCareService.php
+app/Services/CustomerCare/StaffRequestEditor.php
+app/Livewire/CustomerCare/RequestActions.php
+resources/views/livewire/customer-care/request-actions.blade.php
 app/Services/CareHours/ManualCareHourCreditService.php
 app/Services/Notifications/CustomerCareNotificationPolicy.php
 routes/customer-care.php

@@ -451,7 +451,7 @@ class CarePlanOccurrenceService
                     'staff_managed' => (bool) $plan->sourceCareRequest?->staff_managed,
                     'title' => ($kind === 'extra' ? 'Extra visit: ' : 'Recurring care: ').$plan->recipientName().' with '.$plan->caregiver?->name,
                     'additional_info' => $plan->care_notes,
-                    'scope_of_work' => $plan->care_notes,
+                    'scope_of_work' => data_get($plan->metadata, 'staff_scope_of_work', $plan->care_notes),
                     'time_expectations' => $occurrence['start']->format('l, F j \f\r\o\m g:i A').' to '.$occurrence['end']->format('g:i A'),
                     'home_access_notes' => data_get($plan->metadata, 'home_access_notes'),
                     'preferred_response_hours' => 12,
@@ -608,7 +608,7 @@ class CarePlanOccurrenceService
         $reason = (string) $booking->cancellation_reason;
 
         return $booking->replacement_released_at !== null
-            || ($booking->care_arrangement_need_id && $reason !== 'Schedule changed with caregiver approval.')
+            || ($booking->care_arrangement_need_id && ! in_array($reason, ['Schedule changed with caregiver approval.', 'Schedule changed by the care team.'], true))
             || $reason === 'Skipped by family. Regular care continues.'
             || str_starts_with($reason, 'Shared care:')
             || $reason === 'Regular care paused by family.'

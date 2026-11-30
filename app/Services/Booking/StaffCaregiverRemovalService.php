@@ -34,23 +34,24 @@ class StaffCaregiverRemovalService
                 ->orWhereHas('carePlan', fn (Builder $plans) => $plans->forSourceRequest($request)));
     }
 
-    public function remove(User $actor, CareRequest $context, int $bookingId, string $scope, string $reason): CareRequest
+    public function remove(User $actor, CareRequest $context, int $bookingId, string $scope, string $reason, bool $endActive = false): CareRequest
     {
         $actor = $actor->fresh();
         abort_unless($actor?->canAccessCareRequests() && StaffAccess::allowsUser($actor), 403);
-        $reason = trim($reason);
+        $reason = trim($reason) ?: 'Caregiver removed by the care team.';
         Validator::make(['removalScope' => $scope, 'removalReason' => $reason], [
             'removalScope' => ['required', 'in:visit,upcoming'],
-            'removalReason' => ['required', 'string', 'min:8', 'max:1000'],
+            'removalReason' => ['required', 'string', 'max:1000'],
         ])->validate();
 
-        return DB::transaction(function () use ($actor, $context, $bookingId, $scope, $reason) {
+        return DB::transaction(function () use ($actor, $context, $bookingId, $scope, $reason, $endActive) {
             // Match the request lock used by hiring before locking bookings.
             $context = CareRequest::lockForUpdate()->findOrFail($context->id);
             $visit = $this->bookingsForRequest($context)->findOrFail($bookingId);
             $request = CareRequest::lockForUpdate()->findOrFail($visit->care_request_id);
             $plan = $visit->care_plan_id ? CarePlan::lockForUpdate()->findOrFail($visit->care_plan_id) : null;
             $visit = CareBooking::lockForUpdate()->findOrFail($visit->id);
+            $endingActive = $endActive && in_array($visit->status, ['in_progress', 'paused'], true);
             $previous = $visit->events()->where('event_type', self::EVENT)->first();
             if ($previous) {
                 return CareRequest::findOrFail($previous->payload['replacement_care_request_id']);
@@ -64,8 +65,11 @@ class StaffCaregiverRemovalService
                 ? $plan->generatedBookings()->where('status', CareBooking::STATUS_SCHEDULED)
                     ->where('scheduled_start_at', '>', now())->orderBy('id')->lockForUpdate()->get()
                 : collect([$visit]);
+            if ($scope === 'upcoming' && $endingActive) {
+                $bookings->prepend($visit);
+            }
             if ($scope === 'upcoming') {
-                $this->ensure(! $plan->generatedBookings()->whereIn('status', ['in_progress', 'paused'])->exists(),
+                $this->ensure(! $plan->generatedBookings()->whereIn('status', ['in_progress', 'paused'])->when($endingActive, fn ($q) => $q->whereKeyNot($visit->id))->exists(),
                     'A visit is in progress. Finish or resolve it before removing the caregiver from all upcoming visits.');
                 $this->ensure(! CareRequest::whereIn('replacement_for_booking_id', $plan->generatedBookings()->select('id'))
                     ->where('request_type', CareRequest::TYPE_ONE_TIME)->whereIn('status', ['open', 'filled'])
@@ -78,16 +82,22 @@ class StaffCaregiverRemovalService
                 $this->ensure((int) $booking->family_account_id === (int) $context->family_account_id
                     && (! $plan || (int) $booking->caregiver_user_id === (int) $plan->caregiver_user_id),
                     'This booking assignment needs support review before the caregiver can be removed.');
-                $this->validateVisit($booking);
+                if ($endingActive && $booking->id === $visit->id) {
+                    $this->ensure($booking->started_at && $booking->started_at->lt(now()) && $booking->scheduled_end_at->gt(now()->addMinute())
+                        && ! $booking->completed_at && ! $booking->family_confirmed_at && ! $booking->replacement_released_at,
+                        'This visit has no remaining scheduled time. Record its completion in Visit tools.');
+                } else {
+                    $this->validateVisit($booking);
+                }
             }
 
             if (! $plan) {
-                $replacement = $request;
+                $replacement = $endingActive ? $this->replacementRequest($request, $visit, null, 'visit', $actor) : $request;
                 $this->ensure($request->request_type === CareRequest::TYPE_ONE_TIME
                     && $request->status === CareRequest::STATUS_FILLED
                     && (int) $request->booking?->id === (int) $visit->id, 'This booking changed. Refresh the page.');
                 // A rescheduled booking must reopen at its current agreed times.
-                $replacement->forceFill(['requested_start_at' => $visit->scheduled_start_at, 'requested_end_at' => $visit->scheduled_end_at]);
+                $replacement->forceFill(['requested_start_at' => $endingActive ? now()->addMinute() : $visit->scheduled_start_at, 'requested_end_at' => $visit->scheduled_end_at]);
             } elseif ($scope === 'upcoming' && $plan->care_arrangement_id) {
                 $arrangement = CareArrangement::lockForUpdate()->findOrFail($plan->care_arrangement_id);
                 $this->ensure($arrangement->status === 'active', 'This recurring arrangement is no longer active.');
@@ -95,11 +105,37 @@ class StaffCaregiverRemovalService
             } else {
                 // A new source preserves the old agreement and permits a fresh hire.
                 $replacement = $this->replacementRequest($request, $visit, $plan, $scope, $actor);
+                if ($endingActive && $scope === 'visit') {
+                    $replacement->forceFill(['requested_start_at' => now()->addMinute()]);
+                }
             }
             $this->ensure(! $replacement->staff_archived_at, 'Restore the source request before reopening care.');
 
+            $remainingCare = null;
+            if ($endingActive && $scope === 'upcoming') {
+                // The unique visit replacement link belongs to today's remainder;
+                // the recurring replacement is linked by the removal event.
+                if ($replacement->replacement_for_booking_id === $visit->id) {
+                    $replacement->forceFill(['replacement_for_booking_id' => null])->saveQuietly();
+                }
+                $remainingCare = $this->replacementRequest($request, $visit, $plan, 'visit', $actor);
+                $remainingCare->forceFill(['requested_start_at' => now()->addMinute(),
+                    'time_expectations' => now()->addMinute()->format('M j, Y g:i A').' to '.$visit->scheduled_end_at->format('g:i A T')])->saveQuietly();
+            }
+            if ($replacement->request_type === CareRequest::TYPE_ONE_TIME) {
+                $replacement->time_expectations = $replacement->requested_start_at->format('M j, Y g:i A').' to '.$replacement->requested_end_at->format('g:i A T');
+            }
+
             foreach ($bookings as $booking) {
-                $this->releaseVisit($booking, $actor, $reason);
+                if ($endingActive && $booking->id === $visit->id) {
+                    $pausedSeconds = (int) $booking->total_paused_seconds + ($booking->paused_at ? max(0, (int) $booking->paused_at->diffInSeconds(now())) : 0);
+                    $booking->update(['status' => CareBooking::STATUS_COMPLETED, 'completed_at' => now(), 'paused_at' => null,
+                        'total_paused_seconds' => $pausedSeconds, 'worked_minutes' => max(0, (int) floor(($booking->started_at->diffInSeconds(now()) - $pausedSeconds) / 60)),
+                        'timesheet_submitted_at' => now(), 'replacement_released_at' => now()]);
+                    // Existing funding stays attached to the worked visit for normal hours approval.
+                } else {
+                    $this->releaseVisit($booking, $actor, $reason);
+                }
                 if (! $plan || $scope === 'upcoming' || $booking->careRequest->is_system_generated) {
                     $booking->application?->update(['status' => CareRequestApplication::STATUS_WITHDRAWN]);
                 }
@@ -116,6 +152,7 @@ class StaffCaregiverRemovalService
                 ]));
                 app(BookingTrustService::class)->recordEvent($booking, $actor->id, $actor->role, self::EVENT, [
                     'scope' => $scope, 'reason' => $reason, 'replacement_care_request_id' => $replacement->id,
+                    'remaining_care_request_id' => $remainingCare?->id,
                 ]);
             }
 
@@ -186,17 +223,18 @@ class StaffCaregiverRemovalService
             'replacement_released_at' => now()])->save();
     }
 
-    private function replacementRequest(CareRequest $request, CareBooking $visit, CarePlan $plan, string $scope, User $actor): CareRequest
+    private function replacementRequest(CareRequest $request, CareBooking $visit, ?CarePlan $plan, string $scope, User $actor): CareRequest
     {
-        $source = $plan->care_arrangement_id ? CareArrangement::findOrFail($plan->care_arrangement_id)->sourceRequest : $plan->sourceCareRequest;
+        $source = $plan?->care_arrangement_id ? CareArrangement::findOrFail($plan->care_arrangement_id)->sourceRequest : ($plan?->sourceCareRequest ?? $request);
         $replacement = $request->replicate(['care_plan_id', 'care_arrangement_id', 'staff_request_key',
             'replacement_for_booking_id', 'first_hire_at', 'first_shortlist_at', 'first_applicant_at',
             'ai_support_ticket_id', 'ai_support_action_evidence_id']);
         $replacement->setRelations([]);
         $replacement->forceFill(['replacement_for_booking_id' => $visit->id, 'created_by_user_id' => $actor->id,
+            'staff_managed' => (bool) ($source?->staff_managed ?? $request->staff_managed),
             'is_private' => (bool) ($source?->is_private ?? $request->is_private),
             'is_system_generated' => false, 'origin' => 'staff_caregiver_replacement', 'status' => CareRequest::STATUS_OPEN,
-            'title' => ($scope === 'visit' ? 'Replacement visit: ' : 'Recurring care: ').$plan->recipientName(),
+            'title' => ($scope === 'visit' ? 'Replacement visit: ' : 'Recurring care: ').($plan?->recipientName() ?? $request->recipient?->full_name ?? $request->title),
             'request_type' => $scope === 'visit' ? CareRequest::TYPE_ONE_TIME : CareRequest::TYPE_RECURRING,
             'requested_start_at' => $scope === 'visit' ? $visit->scheduled_start_at : null,
             'requested_end_at' => $scope === 'visit' ? $visit->scheduled_end_at : null,
@@ -232,6 +270,10 @@ class StaffCaregiverRemovalService
         $original = CareBooking::findOrFail($request->replacement_for_booking_id);
         if ($original->care_arrangement_need_id) {
             $need = CareArrangementNeed::lockForUpdate()->findOrFail($original->care_arrangement_need_id);
+            if ($original->status === CareBooking::STATUS_COMPLETED && $original->replacement_released_at) {
+                $need = CareArrangementNeed::firstOrCreate(['care_arrangement_id' => $need->care_arrangement_id, 'need_key' => 'replacement:'.$original->id],
+                    ['starts_at' => $request->requested_start_at, 'ends_at' => $request->requested_end_at, 'status' => 'needed']);
+            }
             $this->ensure(! $need->bookings()->where('status', '!=', CareBooking::STATUS_CANCELLED)->exists(),
                 'This visit already has a replacement caregiver. Refresh the request.');
             $booking->forceFill(['care_arrangement_need_id' => $need->id])->save();

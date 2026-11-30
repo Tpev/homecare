@@ -27,7 +27,7 @@ class CustomerCareController extends Controller
         $customers = User::with('ownedFamilyAccount.careAssistance')->where('role', 'family')->whereNull('access_revoked_at')
             ->when($search !== '', fn ($q) => $q->where(fn ($match) => $match->where('name', 'like', $term)->orWhere('email', 'like', $term)))
             ->orderBy('name')->paginate(15, ['*'], 'customers')->withQueryString();
-        $requests = CareRequest::with(['family', 'booking'])->where('staff_managed', true)->where('is_system_generated', false)
+        $requests = CareRequest::with(['family', 'booking'])->where('is_system_generated', false)
             ->when($search !== '', fn ($q) => $q->where(fn ($match) => $match->where('title', 'like', $term)
                 ->orWhereHas('family', fn ($family) => $family->where('name', 'like', $term)->orWhere('email', 'like', $term))))
             ->when($archived, fn ($q) => $q->whereNotNull('staff_archived_at'), fn ($q) => $q->whereNull('staff_archived_at'))
@@ -146,6 +146,7 @@ class CustomerCareController extends Controller
 
     public function show(Request $http, CareRequest $careRequest, CareRequestRecruitmentService $recruitment): View|RedirectResponse
     {
+        $actionResult = session()->pull('customer_care_result.'.$careRequest->id, []);
         $tab = in_array($http->query('panel', $http->query('tab')), ['visits', 'messages', 'activity'], true) ? $http->query('panel', $http->query('tab')) : 'overview';
         $careRequest->load(['family', 'recipient', 'tasks', 'applications.caregiver', 'carePlan']);
         $bookings = CareBooking::where(fn ($q) => $q->where('care_request_id', $careRequest->id)
@@ -172,7 +173,7 @@ class CustomerCareController extends Controller
         $sharedPlans = \App\Models\CarePlan::forSourceRequest($careRequest)->where('source_care_request_id', '!=', $careRequest->id)->with('caregiver')->get();
         $wallet = app(CareHourIdentityService::class)->walletForFamily((int) $careRequest->family_account_id);
 
-        return view('customer-care.show', compact('careRequest', 'bookings', 'history', 'candidates', 'caregiverSearch', 'wallet', 'conversations', 'placements', 'tab', 'unreadMessages', 'sharedPlans'));
+        return view('customer-care.show', compact('careRequest', 'bookings', 'history', 'candidates', 'caregiverSearch', 'wallet', 'conversations', 'placements', 'tab', 'unreadMessages', 'sharedPlans', 'actionResult'));
     }
 
     public function action(Request $http, CareRequest $careRequest, ManagedCareService $care, CareRequestRecruitmentService $recruitment): RedirectResponse

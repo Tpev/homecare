@@ -44,6 +44,22 @@ The command prompts for the initial password without echoing it and sends no ema
 
 Customer Success has customer search/account preparation, manual prepaid credits, managed requests and read-only gift purchase status. Refunds, claim secrets, payment recovery and broader administrator billing controls remain in the existing admin area.
 
+## Fast request and caregiver actions
+
+Admins and Customer Success can use **Edit request** and **Remove caregiver** directly from `/admin/customer-care/requests/{id}`. The request list includes customer-managed requests too. These actions do not require taking over a request and do not change its customer notification policy. The existing explicit takeover action remains under Customer notification settings.
+
+Edits use one panel and one Save. Posted and hired requests keep their status and assignment. Care details flow through to active/upcoming visits and future recurring visits; completed visits keep their history. Unchanged past dates do not block care-detail corrections. Visit rows offer **Edit visit**, with **This visit only** or **All upcoming visits with this caregiver** for recurring care. Schedule changes apply immediately, with overlap checks and existing funding reconciliation. Shared-care assignments for other days remain assigned.
+
+Caregiver removal takes one confirmation in the panel, with an optional note. Scheduled visits reopen for replacement; the recurring scope can release one visit or the caregiver's upcoming agreement. **End visit & reopen care** completes active care at the current time, retains worked minutes and existing funding for hours review, and opens the remaining scheduled time for replacement. Ending an active recurring agreement also opens a separate remainder-of-today request, linked in the success message. No recorded care or earned payment is erased. Already-completed visits use the existing hours review tools.
+
+Current staff access and booking ownership are rechecked on every action. Stale edit forms cannot overwrite later changes. Audits are automatic. The tests use fake external delivery; browser checks use their own guarded SQLite database:
+
+```bash
+php vendor/bin/phpunit tests/Feature/CustomerCare/CustomerCareQuickActionsTest.php tests/Feature/Admin/StaffCaregiverRemovalTest.php
+npm run build
+npx playwright test --config playwright.customer-care-actions.config.ts
+```
+
 ## Removing a request
 
 Use **Remove request** in the care team toolbar and confirm a reason. Draft/open postings are withdrawn; applicants and invitations are closed using the existing lifecycle. The family receives no notification. Requests with an active recurring plan, unfinished visits, unapproved hours, disputes, or pending reviews must be resolved first.

@@ -27,7 +27,7 @@
         @else<p class="hc-care-meta">No unread caregiver replies. Visit reviews will appear here when they need attention.</p>@endif
         <div class="grid items-start gap-6 lg:grid-cols-3">
             <section class="hc-surface p-5 sm:p-6 lg:col-span-2">
-                <div class="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 class="text-2xl font-semibold">{{ $archived ? 'Archived requests' : 'Managed requests' }}</h2><a class="hc-care-text-link" href="{{ route('customer-care.index', array_filter(['view' => $archived ? null : 'archived', 'search' => $search])) }}">{{ $archived ? 'View active requests' : 'Archived requests' }}</a></div>
+                <div class="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 class="text-2xl font-semibold">{{ $archived ? 'Archived requests' : 'Customer requests' }}</h2><a class="hc-care-text-link" href="{{ route('customer-care.index', array_filter(['view' => $archived ? null : 'archived', 'search' => $search])) }}">{{ $archived ? 'View active requests' : 'Archived requests' }}</a></div>
                 <div class="space-y-3">
                     @forelse($requests as $item)
                         <a class="hc-care-visit-row group" href="{{ route('customer-care.show', $item) }}">
