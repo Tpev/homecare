@@ -118,7 +118,7 @@ Once this release has been reviewed, committed and pushed, run the usual `./depl
 
 To pause later, the operator sets `CARE_HOURS_PUBLIC_ENABLED=false` in the protected shared environment and runs the usual deployment. Do not clear/rebuild the active release's cache manually: the deployment preserves each release's compiled-view path. Existing `CARE_HOURS_ENROLLMENT_ENABLED`, `CARE_HOURS_SALES_ENABLED`, `CARE_HOURS_CONTRIBUTIONS_ENABLED` and `CARE_HOURS_WELCOME_BONUS_ENABLED` controls continue to honor their per-action pauses. Deployment itself never rewrites `.env`.
 
-The deployment checker requires boolean exposure flags, a boolean `pilot_only` and a valid email list in every warmed cache. It accepts public exposure only for the v2 family-wallet contract with `pilot_only=false` and an empty pilot list. The exact former single-family pilot remains valid for retained releases. The older installed v2 driver already invokes the candidate release's checker with `--contract-version 2`, so this change requires no separate driver bridge. The existing `--require-disabled` checker argument remains compatible with installed drivers and also recognizes the reviewed public family-wallet release.
+The deployment checker requires boolean exposure flags, a boolean `pilot_only` and a valid email list in every warmed cache. It accepts public exposure for the v2 and v3 family-wallet contracts with `pilot_only=false` and an empty pilot list. The exact former single-family pilot remains valid for retained releases. The older installed v2 driver already invokes the candidate release's checker with `--contract-version 2`, so the original public-launch change requires no separate driver bridge. The existing `--require-disabled` checker argument remains compatible with installed drivers and also recognizes the reviewed public family-wallet release.
 
 On the first public cutover, the preceding pilot cache has different access settings. Manual rollback and automatic failure recovery deliberately refuse that target. If the new release fails after activation, repair forward with the public access settings preserved; do not bypass the check or rewrite the old cache. Once two compatible public releases exist with matching pause and promotion settings, the usual rollback remains available between them. A failure before activation leaves the pilot release selected.
 
@@ -127,6 +127,12 @@ Deploying this code does not create a staging platform or make production accoun
 ### Customer Success and offline prepaid credits
 
 The November 10 release extends the v2 dependency inventory for staff-managed care and offline credit lots. Drivers predating automatic handoff must be bootstrapped once from the deployment mirror’s freshly fetched upstream, as described in the Customer Success rollout. Active release clones point their origin at that local mirror; a fetch inside the active release does not fetch GitHub. Earlier v2 releases lack the new inventory and are not valid rollback targets after activation. See [Customer Success rollout](customer-success-rollout.md) for deployment, staff access and operating instructions.
+
+### Custom caregiver pay
+
+The December 1 custom caregiver-pay release uses compatibility contract **v3**. The normal driver handoff selects the driver from the fetched commit automatically. No new environment variable or feature flag is required. Its additive migration adds nullable overrides, accepted-offer snapshots and pay history; existing requests, authorizations, family rates and caregiver rates are preserved.
+
+Once v3 activation starts, the durable compatibility floor prevents selecting a v1/v2 release, including automatic rollback after a health-check failure. Use a compatible forward repair if the first v3 activation fails; do not remove the floor or roll back the database migration. Later rollback between verified v3 releases remains available when the existing configuration and screening checks also pass. Before activation, a build, migration or cache-warm-up failure leaves the existing release selected.
 
 ### Recovering from a stale deployment driver
 
@@ -235,13 +241,13 @@ The current validation work is local only. The user has explicitly prohibited as
 After intentionally changing a listed source, review its prepaid compatibility and tests, then refresh the manifest explicitly in the **local source checkout**. The deployment never generates or repairs a candidate's manifest automatically. This command does not contact any server, boot the application, query a database or change feature switches:
 
 ```bash
-bash deploy.sh --prepaid-manifest "$PWD" 2 > docs/deployment/prepaid-care-hours-v1.sha256.next &&
+bash deploy.sh --prepaid-manifest "$PWD" 3 > docs/deployment/prepaid-care-hours-v1.sha256.next &&
   mv docs/deployment/prepaid-care-hours-v1.sha256.next docs/deployment/prepaid-care-hours-v1.sha256
 bash deploy.sh --check-prepaid-release "$PWD"
 git diff -- docs/deployment/prepaid-care-hours-v1.sha256
 ```
 
-Use version `1` for the old-source bridge and version `2` for the family wallet release. The generator rejects default or explicit v1 before printing a header when the family-wallet migration or literal family-scope config is present; it does not downgrade that code automatically. The warmed-cache scope check also rejects a family cache under v1. Commit the reviewed manifest with the matching code and driver. Text fingerprints normalize CRLF to LF for Windows/Linux checkouts. Keep `prepaid_compatibility_files` stable for retained v1 packages; add v2-only dependencies to `prepaid_wallet_compatibility_files`, refresh the manifest, and run the deployment smoke tests. A deployment-root filesystem must support atomic rename and `sync -f`; failure aborts activation. The offline Windows harness mocks that durability call and does not establish Linux filesystem or permission behavior.
+Use version `3` for the current custom caregiver-pay release. Versions `1` and `2` describe the historical old-source bridge and family-wallet packages. The generator rejects v1 for family-wallet sources and rejects v1/v2 when the custom-pay migration is present, before printing a header; it does not downgrade code automatically. The warmed-cache scope check also rejects a family cache under v1. Commit the reviewed manifest with the matching code and driver. Text fingerprints normalize CRLF to LF for Windows/Linux checkouts. Keep the retained v1/v2 inventories stable; add custom-pay dependencies to `caregiver_pay_compatibility_files`, refresh the manifest, and run the deployment smoke tests. A deployment-root filesystem must support atomic rename and `sync -f`; failure aborts activation. The offline Windows harness mocks that durability call and does not establish Linux filesystem or permission behavior.
 
 ## Required migration rule
 
