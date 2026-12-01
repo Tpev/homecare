@@ -44,6 +44,29 @@ class RegularCarePlanFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_a_one_time_request_incentive_does_not_become_a_future_series_default(): void
+    {
+        config()->set('services.stripe.bypass', true);
+        [$family, $caregiver, $request] = $this->seedCompletedCareRelationship();
+        $request->forceFill(['caregiver_pay_override_cents' => 4000, 'caregiver_pay_revision' => 1,
+            'caregiver_pay_key' => (string) \Illuminate\Support\Str::uuid()])->saveQuietly();
+        $firstVisit = now()->addDay();
+        Livewire::actingAs($family)->test(RegularCareComposer::class, ['careRequest' => $request->id])
+            ->set('scheduleDays', [(string) $firstVisit->dayOfWeek])->set('scheduleStartTime', '09:00')
+            ->set('scheduleEndTime', '12:00')->set('startsOn', $firstVisit->toDateString())->call('sendOffer')->assertHasNoErrors();
+        $plan = CarePlan::sole();
+        Livewire::actingAs($caregiver)->test(RegularClients::class)->call('acceptOffer', $plan->id)->assertHasNoErrors();
+        $visits = $plan->generatedBookings()->get();
+        $this->assertNotEmpty($visits);
+        foreach ($visits as $visit) {
+            $this->assertSame(2700, $visit->caregiver_gross_rate_cents);
+            $this->assertNull($visit->careRequest->caregiver_pay_override_cents);
+        }
+        $replacement = app(\App\Services\Booking\StaffCaregiverRemovalService::class)->remove(
+            User::factory()->create(['role' => 'admin']), $request, $visits->first()->id, 'upcoming', 'Replace the caregiver.');
+        $this->assertNull($replacement->caregiver_pay_override_cents);
+    }
+
     public function test_don_agreement_survives_recurring_offer_acceptance_and_future_generation(): void
     {
         config()->set('services.stripe.bypass', true);

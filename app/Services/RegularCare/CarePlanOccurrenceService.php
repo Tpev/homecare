@@ -473,6 +473,8 @@ class CarePlanOccurrenceService
                     'first_hire_at' => now(),
                 ]);
 
+                app(\App\Support\CaregiverCompensation::class)->inheritRecurringTerms($request, $plan);
+
                 $request->recipient()->create([
                     'recipient_is_requester' => (bool) data_get($recipient, 'recipient_is_requester', false),
                     'full_name' => (string) data_get($recipient, 'full_name', 'Care recipient'),
@@ -491,13 +493,20 @@ class CarePlanOccurrenceService
                     ->all();
                 $request->tasks()->sync($taskPayload);
 
-                $application = CareRequestApplication::query()->create([
+                $application = new CareRequestApplication([
                     'care_request_id' => $request->id,
                     'caregiver_user_id' => $plan->caregiver_user_id,
                     'status' => CareRequestApplication::STATUS_HIRED,
                     'proposed_rate' => $agreement ? $agreement->caregiver_gross_rate_cents / 100 : $hourlyRate,
                     'cover_note' => 'Confirmed through recurring care.',
                 ]);
+                if ($request->caregiver_pay_override_cents !== null) {
+                    $offer = $this->pricing->caregiverQuoteForRequest($plan->sourceCareRequest, (int) $plan->caregiver_user_id);
+                    $application->forceFill(['proposed_rate' => $offer['caregiver_gross_rate_cents'] / 100,
+                        'caregiver_accepted_rate_cents' => $offer['caregiver_gross_rate_cents'],
+                        'caregiver_accepted_fee_policy' => $offer['caregiver_fee_policy'], 'caregiver_pay_revision' => 1]);
+                }
+                $application->save();
 
                 $booking = CareBooking::query()->create([
                     'care_request_id' => $request->id,

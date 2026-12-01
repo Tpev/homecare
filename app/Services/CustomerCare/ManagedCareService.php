@@ -57,6 +57,7 @@ class ManagedCareService
             'tasks' => ['required', 'array', 'min:1'],
             'tasks.*' => ['integer', 'distinct', Rule::exists('care_tasks', 'id')],
             'status' => ['required', Rule::in(['draft', 'open'])],
+            'caregiver_hourly_rate' => [Rule::prohibitedIf($request !== null || ! $actor->fresh()->canAccessCareRequests()), ...CaregiverPayService::amountRules()],
         ])->validate();
 
         return DB::transaction(function () use ($actor, $customer, $data, $request): CareRequest {
@@ -90,7 +91,9 @@ class ManagedCareService
             if ($request) {
                 $request->update($attributes);
             } else {
-                $request = CareRequest::create($ownership + $attributes + ['created_by_user_id' => $actor->id, 'staff_request_key' => $data['request_key']]);
+                $request = app(CaregiverPayService::class)->createRequest($actor,
+                    new CareRequest($ownership + $attributes + ['created_by_user_id' => $actor->id, 'staff_request_key' => $data['request_key']]),
+                    $data['caregiver_hourly_rate'] ?? null);
             }
             $recipient = $request->recipient()->updateOrCreate([], ['full_name' => trim($data['recipient_name']),
                 'recipient_is_requester' => false, 'relationship_to_family' => 'other', 'care_notes' => $data['care_notes'] ?? null]);

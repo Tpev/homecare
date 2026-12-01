@@ -62,6 +62,28 @@ class CaregiverCompensation
         $to->forceFill($from->only(['caregiver_pay_override_cents', 'caregiver_pay_revision', 'caregiver_pay_key']));
     }
 
+    public function inheritRecurringTerms(CareRequest $request, \App\Models\CarePlan $plan): void
+    {
+        $source = $plan->sourceCareRequest;
+        if (! $source?->isRecurring() || $source->caregiver_pay_override_cents === null) {
+            return;
+        }
+        // Each dated visit has independent history; its later incentives never change the series.
+        $request->forceFill(['caregiver_pay_override_cents' => $source->caregiver_pay_override_cents,
+            'caregiver_pay_revision' => 1, 'caregiver_pay_key' => (string) \Illuminate\Support\Str::uuid()])->saveQuietly();
+        $original = \Illuminate\Support\Facades\DB::table('caregiver_pay_changes')
+            ->where('caregiver_pay_key', $source->caregiver_pay_key)->orderBy('id')->first();
+        if ($original) {
+            \Illuminate\Support\Facades\DB::table('caregiver_pay_changes')->insert(array_replace((array) $original, [
+                'id' => null, 'caregiver_pay_key' => $request->caregiver_pay_key,
+                'target_type' => $request->getMorphClass(), 'target_id' => $request->id,
+                'rate_cents' => $request->caregiver_pay_override_cents, 'override_cents' => $request->caregiver_pay_override_cents,
+                'revision' => 1, 'note' => 'Starting rate inherited from recurring request #'.$source->id.'.',
+                'created_at' => now(), 'updated_at' => now(),
+            ]));
+        }
+    }
+
     public function restoreRescheduledTerms(CareBooking $booking, \App\Models\CarePlan $plan): void
     {
         if ($booking->plan_visit_kind !== 'regular') {

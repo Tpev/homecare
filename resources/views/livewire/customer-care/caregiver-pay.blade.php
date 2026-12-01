@@ -1,6 +1,8 @@
 <div>
     @if($request && ! $request->isRecurring())
         <button type="button" class="hc-secondary-button" wire:click="edit">Caregiver pay</button>
+    @elseif($request?->caregiver_pay_override_cents !== null)
+        <span class="text-sm">Starting caregiver pay: ${{ number_format($request->caregiver_pay_override_cents / 100, 2) }}/hour gross</span>
     @endif
     @if($open && $target)
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-6" x-data x-trap.inert.noscroll="true" @keydown.escape.window="$wire.set('open', false)">

@@ -7,7 +7,7 @@
 <p class="mt-2 hc-care-subtitle">For {{ $customer->name }} · Managed by your team · Customer notifications off</p>
 </header>
 @if($assistance)
-<section class="hc-surface p-5 space-y-2"><x-care-assistance-badge :active="true" /><p class="text-sm font-semibold">Customer $23.00/hour total · Caregiver $20.00/hour before Stripe fees</p><p class="hc-care-subtitle">These program terms will follow this request and its visits. Use the family's saved card when hiring.</p></section>
+<section class="hc-surface p-5 space-y-2"><x-care-assistance-badge :active="true" /><p class="text-sm font-semibold">Customer $23.00/hour total · Standard caregiver pay $20.00/hour before Stripe fees</p><p class="hc-care-subtitle">These program terms will follow this request and its visits unless custom caregiver pay is set. Use the family's saved card when hiring.</p></section>
 @endif
 <form method="POST" action="{{ $careRequest ? route('customer-care.update', $careRequest) : route('customer-care.store', $customer) }}" class="space-y-6" x-data="{ frequency: @js(old('request_type', $careRequest?->request_type ?? 'one_time')) }">
 @csrf
@@ -80,6 +80,16 @@
 </div>
 </section>
 </div>
+@if(! $careRequest && auth()->user()->canAccessCareRequests())
+<section class="hc-surface p-5 sm:p-6 space-y-3">
+<h2 class="text-xl font-semibold">Caregiver pay</h2>
+<label class="block text-sm font-semibold" for="caregiver-hourly-rate">Gross hourly rate (USD, optional)</label>
+<input id="caregiver-hourly-rate" name="caregiver_hourly_rate" type="number" min="0.01" max="9999999.99" step="0.01" inputmode="decimal" value="{{ old('caregiver_hourly_rate') }}" placeholder="Use standard rate" aria-describedby="caregiver-pay-help" class="block w-full sm:max-w-xs rounded-xl border px-3 py-2 text-sm focus:border-[#23483F] focus:ring-[#23483F]">
+<p id="caregiver-pay-help" class="hc-care-subtitle">Leave blank to use {{ $assistance ? 'Care Assistance' : 'normal' }} pricing. This is caregiver pay before processing fees. The family's price stays the same.</p>
+<p class="hc-care-subtitle" x-show="frequency === 'recurring'" x-cloak>This rate applies to every visit created from this recurring request. You can raise pay for an individual visit later.</p>
+@error('caregiver_hourly_rate')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+</section>
+@endif
 <div class="hc-surface p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
 <p class="hc-care-subtitle">After posting, review applicants and hire using {{ $assistance ? "this family's saved card." : "this family's saved card or prepaid hours." }}</p>
 <div class="flex flex-wrap gap-3">

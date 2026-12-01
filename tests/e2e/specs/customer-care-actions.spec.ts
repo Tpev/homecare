@@ -1,6 +1,64 @@
 import { expect, test } from '@playwright/test';
 
 for (const role of ['admin', 'customer_success']) {
+    test(`${role} sets caregiver pay while creating one-time and recurring requests`, async ({ page }, testInfo) => {
+        test.setTimeout(180_000);
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.context().route('**/*', route => {
+            const url = new URL(route.request().url());
+            return url.hostname === '127.0.0.1' || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
+        });
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill(`${role}@example.test`);
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto('/admin/customer-care');
+        await page.getByRole('link').filter({ hasText: `Quick care ${role} ${testInfo.project.name}` }).click();
+        const customerUrl = await page.getByRole('link', { name: 'Prepaid hours', exact: true }).getAttribute('href');
+        for (const frequency of ['one_time', 'recurring']) {
+            await page.goto(customerUrl!);
+            await page.getByRole('link', { name: 'Create a request', exact: true }).click();
+            await expect(page.getByLabel('Starts on', { exact: true })).toBeHidden();
+            await page.getByLabel('Request title', { exact: true }).fill(`Starting pay ${role} ${frequency} ${testInfo.project.name}`);
+            await page.getByLabel('What should the caregiver do?', { exact: true }).fill('Companionship and help preparing meals.');
+            await page.getByLabel('Companionship', { exact: true }).check();
+            await page.getByRole('combobox', { name: 'Frequency', exact: true }).selectOption(frequency);
+            const start = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+            if (frequency === 'one_time') {
+                await page.getByLabel('Visit start', { exact: true }).fill(`${start}T10:00`);
+                await page.getByLabel('Visit end', { exact: true }).fill(`${start}T12:00`);
+            } else {
+                await page.getByLabel('Mon', { exact: true }).check();
+                await page.getByLabel('Start time', { exact: true }).fill('10:00');
+                await page.getByLabel('End time', { exact: true }).fill('12:00');
+                await page.getByLabel('Starts on', { exact: true }).fill(start);
+                await expect(page.getByText('This rate applies to every visit created from this recurring request.', { exact: false })).toBeVisible();
+            }
+            await page.getByLabel('Street address', { exact: true }).fill('123 Main Street');
+            await page.getByLabel('City', { exact: true }).fill('Raleigh');
+            await page.getByLabel('State (two-letter code)', { exact: true }).fill('NC');
+            await page.getByLabel('ZIP code', { exact: true }).fill('27601');
+            await page.getByLabel('Gross hourly rate (USD, optional)', { exact: true }).fill('35.25');
+            await page.getByRole('heading', { name: 'Caregiver pay', exact: true }).scrollIntoViewIfNeeded();
+            await page.screenshot({ path: testInfo.outputPath(`create-pay-${frequency}.png`) });
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+            await page.getByRole('button', { name: 'Post request', exact: true }).click();
+            await expect(page.getByRole('heading', { name: `Starting pay ${role} ${frequency} ${testInfo.project.name}`, exact: true })).toBeVisible();
+            if (frequency === 'one_time') {
+                await page.waitForFunction(() => Array.from(document.querySelectorAll('[wire\\:id]')).some(element =>
+                    (element as any).__livewire?.name === 'customer-care.caregiver-pay'));
+                await page.getByRole('button', { name: 'Caregiver pay', exact: true }).first().click();
+                await expect(page.getByRole('dialog').getByLabel('Gross hourly rate (USD)', { exact: true })).toHaveValue('35.25');
+                await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+            } else {
+                await expect(page.getByText('Starting caregiver pay: $35.25/hour gross', { exact: true })).toBeVisible();
+            }
+        }
+        expect(errors).toEqual([]);
+    });
+
     test(`${role} edits and removes a caregiver from Customer Success`, async ({ page }, testInfo) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));

@@ -16,6 +16,40 @@ use Illuminate\Validation\ValidationException;
 
 class CaregiverPayService
 {
+    public static function amountRules(): array
+    {
+        return ['nullable', 'regex:/^\d{1,7}(\.\d{1,2})?$/', 'numeric', 'gt:0'];
+    }
+
+    /** Save the initial offer atomically, before publishing notifications can observe it. */
+    public function createRequest(User $actor, CareRequest $request, ?string $amount): CareRequest
+    {
+        CustomerCareAccess::authorize($actor);
+        abort_if($request->exists, 422);
+        Validator::make(['caregiver_hourly_rate' => $amount], ['caregiver_hourly_rate' => self::amountRules()])->validate();
+        $cents = $amount === null || $amount === '' ? null : (int) round((float) $amount * 100);
+        if ($cents !== null) {
+            $this->authorize($actor);
+        }
+
+        return DB::transaction(function () use ($actor, $request, $cents): CareRequest {
+            $request->save();
+            if ($cents === null) {
+                return $request;
+            }
+            $before = $this->quote($request);
+            $after = $this->quote($request, $cents, true);
+            if ($after['caregiver_gross_amount_cents'] > 2147483647) {
+                throw ValidationException::withMessages(['caregiver_hourly_rate' => 'This amount exceeds the payment ledger limit for this visit.']);
+            }
+            $request->forceFill(['caregiver_pay_override_cents' => $cents, 'caregiver_pay_revision' => 1,
+                'caregiver_pay_key' => (string) Str::uuid()])->saveQuietly();
+            $this->recordChange($actor, $request, $request, $before, $after, $cents, 'Set when creating the request.');
+
+            return $request;
+        });
+    }
+
     public function authorize(User $actor): void
     {
         CustomerCareAccess::authorize($actor);
@@ -48,10 +82,15 @@ class CaregiverPayService
             $booking = new CareBooking(['family_account_id' => $target->family_account_id, 'caregiver_user_id' => 0]);
             $booking->setRelation('careRequest', $target);
             $standard = $pricing->currentSnapshotAttributes($booking, false);
+            // An unassigned request has no caregiver id; resolve its family-wide terms explicitly.
+            $standard = array_replace($standard, $pricing->agreementForWork($target, 0)?->snapshotAttributes() ?? []);
             $booking->forceFill($standard);
             $booking->caregiver_gross_rate_cents = ($preview ? $override : $target->caregiver_pay_override_cents) ?? $standard['caregiver_gross_rate_cents'];
             $minutes = $target->requested_start_at && $target->requested_end_at
                 ? max(1, (int) $target->requested_start_at->diffInMinutes($target->requested_end_at)) : 60;
+            if ($target->isRecurring()) {
+                $minutes = max(1, (int) collect($target->recurringScheduleSlots())->max(fn ($slot) => \Carbon\Carbon::parse($slot['start_time'])->diffInMinutes(\Carbon\Carbon::parse($slot['end_time']))));
+            }
         }
 
         return $pricing->quoteForCurrentBooking($booking, $minutes) + ['standard_rate_cents' => $standard['caregiver_gross_rate_cents']];
@@ -68,7 +107,7 @@ class CaregiverPayService
     {
         $this->authorize($actor);
         Validator::make(['amount' => $amount, 'note' => $note], [
-            'amount' => ['nullable', 'regex:/^\d{1,7}(\.\d{1,2})?$/', 'numeric', 'gt:0'], 'note' => 'nullable|string|max:1000',
+            'amount' => self::amountRules(), 'note' => 'nullable|string|max:1000',
         ])->validate();
         $cents = $amount === null || $amount === '' ? null : (int) round((float) $amount * 100);
         abort_unless(in_array($target::class, [CareRequest::class, CareBooking::class, ContinuousCoverageShift::class], true), 422);
@@ -126,20 +165,25 @@ class CaregiverPayService
                         'currency' => 'usd', 'revision' => $target->caregiver_pay_revision]])]);
             }
             $target->save();
-            DB::table('caregiver_pay_changes')->insert(['caregiver_pay_key' => $target->caregiver_pay_key,
-                'target_type' => $target->getMorphClass(), 'target_id' => $target->id, 'actor_user_id' => $actor->id,
-                'previous_rate_cents' => $before['caregiver_gross_rate_cents'], 'rate_cents' => $after['caregiver_gross_rate_cents'],
-                'override_cents' => $cents, 'revision' => $target->caregiver_pay_revision, 'currency' => 'usd', 'note' => $note ?: null,
-                'created_at' => now(), 'updated_at' => now()]);
-            if ($request) {
-                app(ManagedCareService::class)->audit($actor, $request, 'caregiver_pay_updated', $note ?: null,
-                    ['target_type' => $target->getMorphClass(), 'target_id' => $target->id, 'rate_cents' => $after['caregiver_gross_rate_cents'],
-                        'previous_rate_cents' => $before['caregiver_gross_rate_cents'], 'family_price_unchanged' => true]);
-            }
+            $this->recordChange($actor, $target, $request, $before, $after, $cents, $note);
             DB::afterCommit(fn () => $this->notify($target));
 
             return $target->fresh();
         }, 3);
+    }
+
+    private function recordChange(User $actor, Model $target, ?CareRequest $request, array $before, array $after, ?int $cents, string $note): void
+    {
+        DB::table('caregiver_pay_changes')->insert(['caregiver_pay_key' => $target->caregiver_pay_key,
+            'target_type' => $target->getMorphClass(), 'target_id' => $target->id, 'actor_user_id' => $actor->id,
+            'previous_rate_cents' => $before['caregiver_gross_rate_cents'], 'rate_cents' => $after['caregiver_gross_rate_cents'],
+            'override_cents' => $cents, 'revision' => $target->caregiver_pay_revision, 'currency' => 'usd', 'note' => $note ?: null,
+            'created_at' => now(), 'updated_at' => now()]);
+        if ($request) {
+            app(ManagedCareService::class)->audit($actor, $request, 'caregiver_pay_updated', $note ?: null,
+                ['target_type' => $target->getMorphClass(), 'target_id' => $target->id, 'rate_cents' => $after['caregiver_gross_rate_cents'],
+                    'previous_rate_cents' => $before['caregiver_gross_rate_cents'], 'family_price_unchanged' => true]);
+        }
     }
 
     private function notify(Model $target): void

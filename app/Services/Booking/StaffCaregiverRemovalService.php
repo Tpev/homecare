@@ -231,8 +231,11 @@ class StaffCaregiverRemovalService
             'ai_support_ticket_id', 'ai_support_action_evidence_id']);
         $replacement->setRelations([]);
         if ($scope === 'upcoming') {
-            // An individual shift incentive must not become a whole-series default.
+            // Keep the advertised series rate, without promoting a dated visit's incentive.
             $replacement->forceFill(['caregiver_pay_override_cents' => null, 'caregiver_pay_revision' => 0, 'caregiver_pay_key' => null]);
+            if ($source->isRecurring()) {
+                app(\App\Support\CaregiverCompensation::class)->copyShiftTerms($source, $replacement);
+            }
         }
         $replacement->forceFill(['replacement_for_booking_id' => $visit->id, 'created_by_user_id' => $actor->id,
             'staff_managed' => (bool) ($source?->staff_managed ?? $request->staff_managed),
