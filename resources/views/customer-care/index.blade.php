@@ -4,6 +4,7 @@
         <header class="hc-care-heading flex flex-wrap items-start justify-between gap-4">
             <div><p class="hc-care-eyebrow">Your care team workspace</p><h1 class="hc-care-title">Customer Success</h1><p class="hc-care-subtitle">Find a family, arrange care, and keep every visit on track.</p></div>
             <div class="flex flex-wrap gap-3"><a class="hc-secondary-button" href="#customers">Find a family</a>
+                <a class="hc-secondary-button" href="{{ route('customer-care.caregiver-pay-guide') }}">Caregiver pay guide</a>
                 @if(auth()->user()->canUseCareRoster())<a class="hc-primary-button" href="{{ route('customer-care.roster') }}">Build caregiver roster</a>@endif
             </div>
         </header>

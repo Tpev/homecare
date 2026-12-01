@@ -28,6 +28,7 @@ class ContinuousCoveragePricingService
         ContinuousCoveragePlan $plan,
         User $caregiver,
         int $workedMinutes,
+        ?ContinuousCoverageShift $shift = null,
     ): array {
         $plan->loadMissing('family');
         $caregiver->loadMissing('caregiverProfile');
@@ -44,6 +45,13 @@ class ContinuousCoveragePricingService
         ]);
         $booking->setRelation('carePlan', $plan);
         $booking->forceFill($this->pricing->currentSnapshotAttributes($booking));
+        if ($shift) {
+            $offer = $shift->offers()->where('caregiver_user_id', $caregiver->id)->whereIn('status', ['pending', 'accepted'])
+                ->orderByDesc('caregiver_accepted_rate_cents')->first();
+            $booking->caregiver_gross_rate_cents = max((int) ($shift->caregiver_pay_override_cents ?? $booking->caregiver_gross_rate_cents),
+                (int) $offer?->caregiver_accepted_rate_cents);
+            $booking->caregiver_fee_policy = $offer?->caregiver_accepted_fee_policy ?: $booking->caregiver_fee_policy;
+        }
         $booking->setRelation('application', $application);
         $booking->setRelation('family', $plan->family);
         $booking->setRelation('caregiver', $caregiver);
@@ -75,15 +83,16 @@ class ContinuousCoveragePricingService
             ]);
         }
 
-        return $this->quoteForPlan($shift->plan, $caregiver, $shift->scheduled_minutes);
+        return $this->quoteForPlan($shift->plan, $caregiver, $shift->scheduled_minutes, $shift);
     }
 
     public function caregiverEarningsLabel(
         ContinuousCoveragePlan $plan,
         User $caregiver,
         int $workedMinutes,
+        ?ContinuousCoverageShift $shift = null,
     ): string {
-        $quote = $this->quoteForPlan($plan, $caregiver, $workedMinutes);
+        $quote = $shift ? $this->quoteForShift($shift, $caregiver) : $this->quoteForPlan($plan, $caregiver, $workedMinutes);
 
         return '$'.number_format($quote['caregiver_gross_amount_cents'] / 100, 2)
             .' gross for '.$this->duration($workedMinutes)

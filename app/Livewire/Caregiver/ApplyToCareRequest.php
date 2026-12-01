@@ -110,6 +110,9 @@ class ApplyToCareRequest extends Component
 
     public array $timeCorrectionPreview = [];
 
+    #[\Livewire\Attributes\Locked]
+    public int $displayedCaregiverRateCents = 0;
+
     public function mount(int $careRequest): void
     {
         $this->requestItem = CareRequest::query()
@@ -117,6 +120,8 @@ class ApplyToCareRequest extends Component
             ->findOrFail($careRequest);
 
         $this->refreshExistingApplication();
+
+        $this->displayedCaregiverRateCents = (int) app(MarketplacePricing::class)->caregiverQuoteForRequest($this->requestItem, (int) auth()->id())['caregiver_gross_rate_cents'];
 
         abort_unless(auth()->user()->can('view', $this->requestItem), 403);
 
@@ -326,6 +331,11 @@ class ApplyToCareRequest extends Component
         $this->existingApplication = \Illuminate\Support\Facades\DB::transaction(function () use ($applicationRate) {
             app(\App\Services\Screening\CaregiverWorkEligibility::class)->assertUserCanStartNewWork((int) auth()->id());
             $request = CareRequest::lockForUpdate()->findOrFail($this->requestItem->id);
+            $currentRate = (int) app(MarketplacePricing::class)->caregiverQuoteForRequest($request, (int) auth()->id())['caregiver_gross_rate_cents'];
+            if ($currentRate < $this->displayedCaregiverRateCents) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['cover_note' => 'The offered rate changed. Refresh this page to review the current pay before applying.']);
+            }
+            $applicationRate = $currentRate / 100;
             $existing = CareRequestApplication::query()->lockForUpdate()
                 ->where('care_request_id', $this->requestItem->id)
                 ->where('caregiver_user_id', auth()->id())

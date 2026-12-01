@@ -101,14 +101,19 @@ class DonFamilyPricingService
                 $booking->setRelation('payment', $payment);
                 if ($reason = $this->blockedReason($booking)) {
                     $skipped[$booking->id] = $reason;
+
                     continue;
                 }
                 $attributes = array_merge($agreement->snapshotAttributes(), ['pricing_version' => $this->pricing->currentVersion()]);
+                if ($booking->caregiver_pay_key) {
+                    $attributes['caregiver_gross_rate_cents'] = $booking->caregiver_gross_rate_cents;
+                    $attributes['caregiver_fee_policy'] = $booking->caregiver_fee_policy;
+                }
                 $before = $booking->only(array_keys($attributes));
                 $paymentBefore = $payment?->only(array_keys($attributes));
                 $application = $booking->application()->lockForUpdate()->first();
                 $applicationRateBefore = $application?->proposed_rate;
-                $caregiverRate = (float) ($agreement->caregiver_gross_rate_cents / 100);
+                $caregiverRate = (float) ($attributes['caregiver_gross_rate_cents'] / 100);
                 if ($before == $attributes && (! $payment || $paymentBefore == $attributes)
                     && (! $application || (float) $applicationRateBefore === $caregiverRate)) {
                     continue;

@@ -230,6 +230,10 @@ class StaffCaregiverRemovalService
             'replacement_for_booking_id', 'first_hire_at', 'first_shortlist_at', 'first_applicant_at',
             'ai_support_ticket_id', 'ai_support_action_evidence_id']);
         $replacement->setRelations([]);
+        if ($scope === 'upcoming') {
+            // An individual shift incentive must not become a whole-series default.
+            $replacement->forceFill(['caregiver_pay_override_cents' => null, 'caregiver_pay_revision' => 0, 'caregiver_pay_key' => null]);
+        }
         $replacement->forceFill(['replacement_for_booking_id' => $visit->id, 'created_by_user_id' => $actor->id,
             'staff_managed' => (bool) ($source?->staff_managed ?? $request->staff_managed),
             'is_private' => (bool) ($source?->is_private ?? $request->is_private),

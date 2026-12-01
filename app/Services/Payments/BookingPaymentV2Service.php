@@ -238,6 +238,8 @@ class BookingPaymentV2Service
             'caregiver_gross_amount_cents' => (int) $quote['caregiver_gross_amount_cents'],
             'caregiver_amount_cents' => (int) $quote['caregiver_amount_cents'],
             'platform_fee_cents' => (int) $quote['platform_fee_cents'],
+            'platform_margin_cents' => (int) $quote['platform_margin_cents'],
+            'platform_contribution_cents' => (int) $quote['platform_contribution_cents'],
             'fee_finalization_status' => $feesFinalized ? 'finalized' : 'pending',
             'fee_finalized_at' => $feesFinalized ? ($payment->fee_finalized_at ?: now()) : null,
         ])->save();
@@ -308,6 +310,10 @@ class BookingPaymentV2Service
         ?int $caregiverReversalCents,
         ?string $operationReference,
     ): CareBookingPayment {
+        if ($booking->caregiver_pay_key && $caregiverReversalCents === null) {
+            // A family refund alone does not revoke the caregiver's earned compensation.
+            $caregiverReversalCents = 0;
+        }
         $remaining = max(0, (int) $payment->amount_captured_cents - (int) $payment->amount_refunded_cents);
         $requestedCents = $amountCents === null ? $remaining : min(max(0, $amountCents), $remaining);
         if ($requestedCents <= 0) {
@@ -852,12 +858,16 @@ class BookingPaymentV2Service
             'family_care_rate_cents' => (int) $booking->family_care_rate_cents,
             'family_processing_fee_rate_cents' => (int) $booking->family_processing_fee_rate_cents,
             'caregiver_gross_rate_cents' => (int) $booking->caregiver_gross_rate_cents,
+            'caregiver_pay_revision' => (int) $booking->caregiver_pay_revision,
             'stripe_transfer_group' => 'LOLO_'.(string) $booking->financial_reference,
         ];
     }
 
     private function transferEarnings(CareBookingPayment $payment, $charges): CareBookingPayment
     {
+        if ($payment->booking->caregiver_pay_key) {
+            return app(ShiftEarningsTransferService::class)->transfer($payment, $charges);
+        }
         $booking = $payment->booking;
         $profile = $booking?->caregiver?->caregiverProfile;
         $netCents = max(0, (int) $payment->caregiver_amount_cents);
@@ -1331,12 +1341,13 @@ class BookingPaymentV2Service
             'status' => $status,
             'amount_cents' => max(0, (int) ($refund['amount'] ?? 0)),
             'stripe_parent_object_id' => (string) $charge->stripe_object_id,
-            'metadata' => array_merge((array) $operation->metadata, [
-                'stripe_status' => $stripeStatus,
-                'classification' => 'customer_refund',
-                'reporting_category' => $classification['reporting_category'],
-                'balance_transaction_id' => $classification['balance_transaction_id'],
-            ]),
+            'metadata' => array_merge($charge->payment->booking?->caregiver_pay_key
+                ? ['caregiver_reversal_cents' => 0, 'reversal_policy' => 'exact'] : [], (array) $operation->metadata, [
+                    'stripe_status' => $stripeStatus,
+                    'classification' => 'customer_refund',
+                    'reporting_category' => $classification['reporting_category'],
+                    'balance_transaction_id' => $classification['balance_transaction_id'],
+                ]),
             'occurred_at' => $operation->occurred_at ?: now(),
             'processed_at' => $status === CareBookingPaymentOperation::STATUS_SUCCEEDED ? now() : null,
             'failed_at' => $status === CareBookingPaymentOperation::STATUS_FAILED ? now() : null,
@@ -1671,6 +1682,8 @@ class BookingPaymentV2Service
             'family_processing_fee_cents' => (int) $quote['family_processing_fee_cents'],
             'caregiver_gross_amount_cents' => (int) $quote['caregiver_gross_amount_cents'],
             'platform_fee_cents' => (int) $quote['platform_fee_cents'],
+            'platform_margin_cents' => (int) $quote['platform_margin_cents'],
+            'platform_contribution_cents' => (int) $quote['platform_contribution_cents'],
         ]);
     }
 

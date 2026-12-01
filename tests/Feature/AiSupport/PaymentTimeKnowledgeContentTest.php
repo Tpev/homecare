@@ -18,6 +18,13 @@ class PaymentTimeKnowledgeContentTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // This fixture tests the approved import, before its fixed review deadline.
+        $this->travelTo(now()->setDate(2026, 10, 1));
+    }
+
     public function test_catalog_has_eighteen_entries_ninety_evaluations_and_complete_batch_four_mapping(): void
     {
         $catalog = app(PaymentTimeKnowledgeBaseCatalog::class);
@@ -69,6 +76,8 @@ class PaymentTimeKnowledgeContentTest extends TestCase
         $this->assertTrue($pricing->isPricingQuestion('What is the caregiver rate?'));
         $caregiver = $pricing->answer('caregiver', 'What do I earn for 2 hours?');
         $this->assertStringContainsString('Caregiver gross earnings are $54.00', $caregiver);
+        $this->assertStringContainsString('custom caregiver rate for a shift may differ', $caregiver);
+        $this->assertStringContainsString('leaves family pricing unchanged', $caregiver);
         $this->assertStringContainsString('Family total is $62.00', $caregiver);
         $this->assertStringContainsString(
             'Family total is $62.00',

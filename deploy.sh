@@ -67,7 +67,7 @@ Usage:
   ./deploy.sh --status    Show the current and previous releases without changing anything.
   ./deploy.sh --check-prepaid-release PATH
                          Verify a release's prepaid compatibility contract, without booting it.
-  ./deploy.sh --prepaid-manifest PATH [1|2]
+  ./deploy.sh --prepaid-manifest PATH [1|2|3]
                          Print reviewed source fingerprints for an explicit manifest refresh.
   ./deploy.sh --screening-check REV
                          Stage runtime files from Git REV and inspect server setup only.
@@ -481,11 +481,39 @@ resources/views/livewire/family/regular-care-show.blade.php
 EOF
 }
 
+caregiver_pay_compatibility_files() {
+  cat <<'FILES'
+database/migrations/2026_12_01_000001_add_shift_caregiver_pay.php
+app/Support/CaregiverCompensation.php
+app/Services/CustomerCare/CaregiverPayService.php
+app/Livewire/CustomerCare/CaregiverPay.php
+app/Exceptions/Payments/DefinitiveTransferFailure.php
+app/Services/Payments/ShiftEarningsTransferService.php
+app/Services/Payments/BookingPaymentV2Service.php
+app/Models/CareBooking.php
+app/Models/CareBookingPayment.php
+app/Services/AiSupport/AiSupportPricingTruth.php
+resources/views/marketing/caregiver.blade.php
+app/Models/CareRequestApplication.php
+app/Models/CareRequestInvitation.php
+app/Models/ContinuousCoverageShiftOffer.php
+app/Services/ContinuousCoverage/ContinuousCoverageNotificationService.php
+app/Services/Notifications/MarketplaceNotificationContextBuilder.php
+app/Services/Reporting/ReportingCatalog.php
+app/Services/Payments/DonFamilyPricingService.php
+app/Services/Payments/DonLegacyPricingService.php
+app/Livewire/Caregiver/ContinuousCoverageIndex.php
+resources/views/livewire/customer-care/caregiver-pay.blade.php
+resources/views/customer-care/caregiver-pay-guide.blade.php
+FILES
+}
+
 prepaid_compatibility_files_for_version() {
   local version="$1"
-  [[ "$version" == 1 || "$version" == 2 ]] || return 1
+  [[ "$version" == 1 || "$version" == 2 || "$version" == 3 ]] || return 1
   prepaid_compatibility_files
-  if [[ "$version" == 2 ]]; then prepaid_wallet_compatibility_files; fi
+  if (( version >= 2 )); then prepaid_wallet_compatibility_files; fi
+  if [[ "$version" == 3 ]]; then caregiver_pay_compatibility_files; fi
 }
 
 # The source hashes are verified separately. This narrow read is also used to
@@ -498,6 +526,7 @@ prepaid_manifest_contract() {
   case "${header%$'\r'}" in
     homecare-prepaid-care-hours-v1) printf '1\n' ;;
     homecare-prepaid-care-hours-v2) printf '2\n' ;;
+    homecare-prepaid-care-hours-v3) printf '3\n' ;;
     *) log "Prepaid compatibility: manifest version or inventory is unknown." >&2; return 1 ;;
   esac
 }
@@ -515,7 +544,7 @@ prepaid_source_hash() {
 
 print_prepaid_manifest() {
   local release="$1" version="${2:-1}" path digest
-  [[ "$version" == 1 || "$version" == 2 ]] || return 1
+  [[ "$version" == 1 || "$version" == 2 || "$version" == 3 ]] || return 1
   if [[ "$version" == 1 ]]; then
     # A bridge uses the old committed application sources. Do not let old
     # regeneration instructions label a family-wallet tree as the v1 contract.
@@ -531,6 +560,10 @@ print_prepaid_manifest() {
       log "Prepaid compatibility: family-wallet configuration requires manifest v2." >&2
       return 1
     fi
+  fi
+  if (( version < 3 )) && [[ -f "$release/database/migrations/2026_12_01_000001_add_shift_caregiver_pay.php" ]]; then
+    log "Custom caregiver pay requires manifest v3 so rollback preserves accepted compensation." >&2
+    return 1
   fi
   printf 'homecare-prepaid-care-hours-v%s\n' "$version"
   while IFS= read -r path; do
@@ -595,7 +628,7 @@ prepaid_floor_version() {
   if [[ -e "$PREPAID_FLOOR_FILE" || -L "$PREPAID_FLOOR_FILE" ]]; then
     [[ -f "$PREPAID_FLOOR_FILE" && -r "$PREPAID_FLOOR_FILE" && ! -L "$PREPAID_FLOOR_FILE" ]] \
       && mapfile -t floor_lines < "$PREPAID_FLOOR_FILE" \
-      && [[ "${#floor_lines[@]}" -eq 1 && ( "${floor_lines[0]:-}" == homecare-prepaid-care-hours-v1 || "${floor_lines[0]:-}" == homecare-prepaid-care-hours-v2 ) ]] || {
+      && [[ "${#floor_lines[@]}" -eq 1 && ( "${floor_lines[0]:-}" == homecare-prepaid-care-hours-v1 || "${floor_lines[0]:-}" == homecare-prepaid-care-hours-v2 || "${floor_lines[0]:-}" == homecare-prepaid-care-hours-v3 ) ]] || {
         log "Prepaid compatibility: persistent floor is unreadable, unsafe or unknown; refusing to switch releases." >&2
         return 1
       }
@@ -607,7 +640,7 @@ prepaid_floor_version() {
 
 persist_prepaid_floor() {
   local minimum="${1:-1}" floor temporary
-  [[ "$minimum" == 1 || "$minimum" == 2 ]] || return 1
+  [[ "$minimum" == 1 || "$minimum" == 2 || "$minimum" == 3 ]] || return 1
   floor="$(prepaid_floor_version)" || return 1
   if (( floor < minimum )); then
     [[ -d "$DEPLOY_ROOT" && -w "$DEPLOY_ROOT" ]] || {
@@ -702,7 +735,7 @@ validate_prepaid_release_config() {
     arguments+=(--require-disabled)
   fi
   version="$(prepaid_manifest_contract "$release")" || die "Prepaid configuration contract cannot be read."
-  if [[ "$version" == 2 ]]; then arguments+=(--contract-version 2); fi
+  if (( version >= 2 )); then arguments+=(--contract-version "$version"); fi
   "$PHP_BIN" "$release/scripts/deployment/check-prepaid-release-config.php" \
     "$release/bootstrap/cache/config.php" "${arguments[@]}" \
     || die "Prepaid cached configuration is unsafe; the release was not activated."
@@ -715,7 +748,7 @@ validate_prepaid_rollback_config() {
   # Retained releases keep their own config caches. A rollback must not reopen
   # sales or undo another prepaid switch changed since that release was active.
   version="$(prepaid_manifest_contract "$target")" || return 1
-  if [[ "$version" == 2 ]]; then arguments+=(--contract-version 2); fi
+  if (( version >= 2 )); then arguments+=(--contract-version "$version"); fi
   "$PHP_BIN" "$target/scripts/deployment/check-prepaid-release-config.php" \
     "$target/bootstrap/cache/config.php" --match-sales-state "$current/bootstrap/cache/config.php" "${arguments[@]}" || {
       log "Prepaid rollback configuration differs or cannot be verified; use a reviewed forward release." >&2
@@ -1401,13 +1434,13 @@ perform_rollback() {
 
 case "$MODE" in
   --check-prepaid-release|--prepaid-manifest)
-    [[ ( "$#" -eq 2 || ( "$MODE" == --prepaid-manifest && "$#" -eq 3 && ( "$3" == 1 || "$3" == 2 ) ) ) && -d "$2" ]] || die "Usage: deploy.sh $MODE RELEASE_DIRECTORY [1|2 for manifest generation]"
+    [[ ( "$#" -eq 2 || ( "$MODE" == --prepaid-manifest && "$#" -eq 3 && ( "$3" == 1 || "$3" == 2 || "$3" == 3 ) ) ) && -d "$2" ]] || die "Usage: deploy.sh $MODE RELEASE_DIRECTORY [1|2|3 for manifest generation]"
     for command_name in sha256sum sed readlink; do require_command "$command_name"; done
     if [[ "$MODE" == --prepaid-manifest ]]; then
       print_prepaid_manifest "$2" "${3:-1}"
     else
       version="$(prepaid_release_version "$2")" || die "Prepaid release verification failed."
-      [[ "$version" == 1 || "$version" == 2 ]] || die "The release has no prepaid compatibility contract."
+      [[ "$version" == 1 || "$version" == 2 || "$version" == 3 ]] || die "The release has no prepaid compatibility contract."
       log "Prepaid release compatibility v$version verified."
     fi
     exit 0

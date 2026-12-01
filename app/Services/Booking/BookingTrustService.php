@@ -19,7 +19,11 @@ class BookingTrustService
      */
     public function buildAgreementSnapshot(CareRequest $request, CareRequestApplication $application): array
     {
+        $pay = app(MarketplacePricing::class)->caregiverQuoteForRequest($request, (int) $application->caregiver_user_id);
+
         return [
+            'caregiver_compensation' => ['gross_hourly_cents' => $pay['caregiver_gross_rate_cents'],
+                'fee_policy' => $pay['caregiver_fee_policy'], 'currency' => 'usd', 'revision' => (int) $request->caregiver_pay_revision],
             'care_request_id' => $request->id,
             'application_id' => $application->id,
             'request_type' => $request->request_type,

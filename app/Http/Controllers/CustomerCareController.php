@@ -92,7 +92,10 @@ class CustomerCareController extends Controller
             ->orderByDesc('reviewed_at')->get(['id', 'name', 'email', 'family_account_id']);
         $prepaidRestriction = app(\App\Services\CareHours\CareHourEligibilityService::class)->reasonForManualCredit($family->id);
 
-        return view('customer-care.customer', compact('customer', 'family', 'wallet', 'requests', 'credits', 'archived', 'assistance', 'assistanceHistory', 'approvedApplications', 'prepaidRestriction'));
+        $coverageShifts = \App\Models\ContinuousCoverageShift::whereHas('plan', fn ($q) => $q->where('family_account_id', $family->id))
+            ->where('scheduled_end_at', '>', now())->where('status', '!=', 'cancelled')->with('plan', 'assignedCaregiver', 'booking')->orderBy('scheduled_start_at')->paginate(20, ['*'], 'coverage_page');
+
+        return view('customer-care.customer', compact('customer', 'family', 'wallet', 'requests', 'credits', 'archived', 'assistance', 'assistanceHistory', 'approvedApplications', 'prepaidRestriction', 'coverageShifts'));
     }
 
     public function careAssistance(Request $http, User $customer, \App\Services\CustomerCare\CareAssistanceEnrollmentService $enrollment): RedirectResponse

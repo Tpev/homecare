@@ -61,7 +61,7 @@ for path in app/Services/Notifications/CustomerCareNotificationPolicy.php app/Se
   reject "$path"
   cp -- "$PROJECT_DIR/$path" "$fixture/$path"
 done
-if [[ "$version" == 2 ]]; then
+if (( version >= 2 )); then
   # Staff invitation discovery and caregiver browsing depend on the distance
   # service, bundled ZIP data and views. Partial delivery must fail closed.
   for path in \
@@ -97,7 +97,19 @@ if [[ "$version" == 2 ]]; then
     cp -- "$PROJECT_DIR/$path" "$fixture/$path"
   done
 fi
-printf 'extra manifest entry\n' >> "$fixture/$PREPAID_MANIFEST"
+if [[ "$version" == 3 ]]; then
+  for path in app/Services/Payments/ShiftEarningsTransferService.php app/Support/CaregiverCompensation.php database/migrations/2026_12_01_000001_add_shift_caregiver_pay.php resources/views/customer-care/caregiver-pay-guide.blade.php; do
+    rm -- "$fixture/$path"
+    reject "$(basename "$path")"
+    cp -- "$PROJECT_DIR/$path" "$fixture/$path"
+  done
+  if print_prepaid_manifest "$fixture" 2 > "$SANDBOX/downgrade-manifest" 2> "$SANDBOX/downgrade.log"; then
+    printf 'Custom caregiver pay was mislabeled as v2.\n' >&2; exit 1
+  fi
+  [[ ! -s "$SANDBOX/downgrade-manifest" ]]
+  grep -q 'Custom caregiver pay requires manifest v3' "$SANDBOX/downgrade.log"
+fi
+printf 'extra manifest entry\n'  >> "$fixture/$PREPAID_MANIFEST"
 reject 'manifest version or inventory is unknown'
 if [[ "$version" == 2 ]]; then
   cp -- "$PROJECT_DIR/$PREPAID_MANIFEST" "$fixture/$PREPAID_MANIFEST"

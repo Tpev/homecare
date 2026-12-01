@@ -838,6 +838,63 @@ class StripeClient
      * @param  array<string,string>  $metadata
      * @return array{id:string,status:string}
      */
+    public function createShiftTransfer(string $destination, int $amount, string $currency, ?string $source, string $group, array $metadata, string $key): array
+    {
+        if ($this->isBypass()) {
+            return ['id' => 'tr_bypass_'.substr(hash('sha256', $key), 0, 18), 'amount' => $amount, 'currency' => $currency,
+                'destination' => $destination, 'source_transaction' => $source];
+        }
+        try {
+            return $this->client()->transfers->create(['destination' => $destination, 'amount' => $amount, 'currency' => $currency,
+                'transfer_group' => $group, 'metadata' => $metadata, ...($source ? ['source_transaction' => $source] : [])], $this->requestOptions($key))->toArray();
+        } catch (\Stripe\Exception\InvalidRequestException $exception) {
+            if (in_array($exception->getStripeCode(), ['balance_insufficient', 'insufficient_funds', 'resource_missing', 'account_invalid'], true)) {
+                throw new \App\Exceptions\Payments\DefinitiveTransferFailure('Caregiver payment pending. LoLo funding or payout details need attention.', $exception->getMessage());
+            }
+            throw new PaymentException('Caregiver payment pending. The transfer will be reconciled before retrying.', $exception->getMessage());
+        } catch (\Throwable $exception) {
+            throw new PaymentException('Caregiver payment pending. The transfer will be reconciled before retrying.', $exception->getMessage());
+        }
+    }
+
+    /** Recover receipts even if the local transaction rolled back after Stripe succeeded. */
+    public function findBookingShiftTransfers(string $group): array
+    {
+        if ($this->isBypass()) {
+            return [];
+        }
+        try {
+            $receipts = [];
+            foreach ($this->client()->transfers->all(['transfer_group' => $group, 'limit' => 100])->autoPagingIterator() as $transfer) {
+                if (! empty($transfer->metadata['shift_pay_key'])) {
+                    $receipts[] = $transfer->toArray();
+                }
+            }
+
+            return $receipts;
+        } catch (\Throwable $exception) {
+            throw new PaymentException('Unable to reconcile earlier shift transfers. Earnings remain pending.', $exception->getMessage());
+        }
+    }
+
+    public function findShiftTransfer(string $destination, string $fingerprint, int $since): ?array
+    {
+        if ($this->isBypass()) {
+            return null;
+        }
+        try {
+            foreach ($this->client()->transfers->all(['destination' => $destination, 'created' => ['gte' => max(0, $since)], 'limit' => 100])->autoPagingIterator() as $transfer) {
+                if (($transfer->metadata['shift_pay_key'] ?? '') === $fingerprint) {
+                    return $transfer->toArray();
+                }
+            }
+
+            return null;
+        } catch (\Throwable $exception) {
+            throw new PaymentException('Unable to verify an earlier caregiver transfer. Earnings remain pending.', $exception->getMessage());
+        }
+    }
+
     public function createTransfer(
         string $destinationAccountId,
         int $amountCents,

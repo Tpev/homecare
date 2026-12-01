@@ -12,7 +12,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D8E1D7] bg-[#F3F7F3] p-4">
             <div class="text-sm"><a class="hc-care-text-link" href="{{ route('customer-care.index') }}">Customer Success</a><span class="mx-2">/</span><a class="hc-care-text-link" href="{{ route('customer-care.customer', $careRequest->family) }}">{{ $careRequest->family->name }}</a><p class="mt-1 hc-care-meta">{{ $careRequest->staff_managed ? 'Managing for this family · Customer notifications off' : 'Customer-managed request' }}</p></div>
             <div class="flex flex-wrap items-center gap-3 text-sm">
-                @if(! $careRequest->staff_archived_at && auth()->user()->canAccessCareRequests())<livewire:customer-care.request-actions :care-request="$careRequest->id" />@endif
+                @if(! $careRequest->staff_archived_at && auth()->user()->canAccessCareRequests())<livewire:customer-care.request-actions :care-request="$careRequest->id" /><livewire:customer-care.caregiver-pay :care-request="$careRequest->id" />@endif
                 @if(! auth()->user()->canAccessCareRequests() && $careRequest->staff_managed && ! $careRequest->staff_archived_at && in_array($careRequest->status, ['draft', 'open']) && ! $careRequest->booking)<a class="hc-secondary-button" href="{{ route('customer-care.edit', $careRequest) }}">Edit request</a>@endif
                 @if($careRequest->staff_managed)
                 <a class="hc-care-text-link" href="{{ route('customer-care.show', ['careRequest' => $careRequest, 'panel' => 'messages']) }}">Messages @if($unreadMessages) ({{ $unreadMessages }})@endif</a>

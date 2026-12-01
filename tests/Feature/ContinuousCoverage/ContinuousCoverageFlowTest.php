@@ -621,6 +621,23 @@ class ContinuousCoverageFlowTest extends TestCase
         $this->assertSame(ContinuousCoverageShift::STATUS_REPLACEMENT_NEEDED, $shift->fresh()->status);
     }
 
+    public function test_backup_keeps_earlier_offer_when_custom_shift_rate_is_lowered(): void
+    {
+        $family = $this->family();
+        $primary = $this->caregiver();
+        $backup = $this->caregiver();
+        $shift = $this->confirmedShift($family, $primary);
+        $roster = app(ContinuousCoverageRosterService::class);
+        $member = $roster->familyApprove($shift->plan, $family, $backup, ContinuousCoverageRosterMember::ROLE_BACKUP, true);
+        $roster->caregiverAccept($member, $backup);
+        app(ContinuousCoverageReplacementService::class)->release($shift, $primary, 'Schedule conflict');
+        $pay = app(\App\Services\CustomerCare\CaregiverPayService::class);
+        $pay->save(User::factory()->create(['role' => 'customer_success']), $shift->fresh(), '20', $pay->version($shift));
+        $pricing = app(ContinuousCoveragePricingService::class);
+        $this->assertSame(2700, $pricing->quoteForShift($shift->fresh(), $backup)['caregiver_gross_rate_cents']);
+        $this->assertSame(2000, $pricing->quoteForShift($shift->fresh(), $this->caregiver())['caregiver_gross_rate_cents']);
+    }
+
     public function test_declining_an_automatic_backup_offer_never_confirms_or_creates_a_booking(): void
     {
         $family = $this->family();
@@ -2240,6 +2257,24 @@ class ContinuousCoverageFlowTest extends TestCase
         $roster->acceptLane($template->fresh(), $caregiver);
 
         return $template->shifts()->where('scheduled_start_at', '>=', now())->orderBy('scheduled_start_at')->firstOrFail();
+    }
+
+    public function test_custom_shift_pay_reaches_booking_without_changing_other_shifts_or_family_price(): void
+    {
+        $family = $this->family();
+        $caregiver = $this->caregiver();
+        $shift = $this->confirmedShift($family, $caregiver);
+        $actor = User::factory()->create(['role' => 'customer_success']);
+        $pay = app(\App\Services\CustomerCare\CaregiverPayService::class);
+        $pay->save($actor, $shift, '35', $pay->version($shift));
+        $quote = app(ContinuousCoveragePricingService::class)->quoteForShift($shift->fresh(), $caregiver);
+        $this->assertSame(3500, $quote['caregiver_gross_rate_cents']);
+        $this->assertSame(3000, $quote['family_care_rate_cents']);
+        $booking = app(ContinuousCoverageBookingAdapter::class)->linkConfirmedShift($shift->fresh());
+        $this->assertSame(3500, $booking->caregiver_gross_rate_cents);
+        $this->assertSame(3000, $booking->family_care_rate_cents);
+        $this->assertSame(1, $shift->plan->shifts()->whereNotNull('caregiver_pay_override_cents')->count());
+        $this->actingAs($actor)->get(route('customer-care.customer', $family))->assertOk()->assertSee('Upcoming shifts');
     }
 
     private function planData(array $overrides = []): array

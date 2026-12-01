@@ -57,7 +57,7 @@ reject require_prepaid_compatibility "$two" "$one"
 printf 'recovery\n' > "$one/app/recovery.php"
 
 cp "$one/$PREPAID_MANIFEST" "$SANDBOX/saved-manifest"
-printf 'homecare-prepaid-care-hours-v3\n' > "$one/$PREPAID_MANIFEST"
+printf 'homecare-prepaid-care-hours-v4\n' > "$one/$PREPAID_MANIFEST"
 reject require_prepaid_compatibility "$one" "$two"
 cp "$SANDBOX/saved-manifest" "$one/$PREPAID_MANIFEST"
 printf 'unknown\n' > "$PREPAID_FLOOR_FILE"
@@ -134,4 +134,30 @@ reject require_prepaid_compatibility "$wallet" "$one"
 rm -- "$repair/app/family-wallet.php"
 reject require_prepaid_compatibility "$wallet" "$repair"
 
-printf 'Prepaid rollback state smoke passed (v1/v2 floors, integrity, repair, flush failure and screening cases).\n'
+# Accepted custom compensation must survive manual and automatic rollback.
+caregiver_pay_compatibility_files() { printf '%s\n' app/shift-pay.php; }
+custom="$SANDBOX/custom-pay" custom_repair="$SANDBOX/custom-repair"
+for release in "$custom" "$custom_repair"; do
+  mkdir -p "$release/app" "$release/docs/deployment"
+  printf 'handler\n' > "$release/app/handler.php"
+  printf 'recovery\n' > "$release/app/recovery.php"
+  printf 'family wallet\n' > "$release/app/family-wallet.php"
+  printf 'custom shift pay\n' > "$release/app/shift-pay.php"
+  print_prepaid_manifest "$release" 3 > "$release/$PREPAID_MANIFEST"
+done
+require_prepaid_compatibility "$wallet" "$custom"
+[[ "$(prepaid_floor_version)" == 2 ]] || fail 'Custom-pay preflight pinned an inactive candidate.'
+require_prepaid_compatibility "$wallet" "$custom" activate
+[[ "$(prepaid_floor_version)" == 3 ]] || fail 'Custom-pay activation did not preserve compensation.'
+reject require_prepaid_compatibility "$custom" "$wallet"
+persist_prepaid_floor 2
+[[ "$(prepaid_floor_version)" == 3 ]] || fail 'Custom-pay floor was downgraded.'
+NEW_RELEASE="$custom" OLD_RELEASE="$wallet"
+reject rollback_target_is_safe
+OLD_RELEASE="$custom_repair"
+rollback_target_is_safe
+printf 'broken\n' > "$custom/app/shift-pay.php"
+require_prepaid_compatibility "$custom" "$custom_repair"
+reject require_prepaid_compatibility "$custom_repair" "$custom"
+
+printf 'Prepaid rollback state smoke passed (v1/v2/v3 floors, integrity, repair, flush failure and screening cases).\n'

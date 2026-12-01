@@ -263,6 +263,43 @@ class CustomerCareQuickActionsTest extends TestCase
         $this->assertSame('14:00', $plans[0]->fresh()->weeklyScheduleSlots()[0]['start_time']);
     }
 
+    #[DataProvider('recurringKinds')]
+    public function test_custom_pay_is_isolated_and_survives_recurring_schedule_recreation(string $name, bool $shared): void
+    {
+        [$request, $plan] = $this->recurring($shared);
+        $visit = $plan->generatedBookings()->orderBy('scheduled_start_at')->firstOrFail();
+        $actor = User::factory()->create(['role' => 'customer_success']);
+        $pay = app(\App\Services\CustomerCare\CaregiverPayService::class);
+        $pay->save($actor, $visit, '35', $pay->version($visit));
+        $original = $visit->fresh();
+        $this->assertSame(2700, $plan->generatedBookings()->whereKeyNot($visit->id)->first()->caregiver_gross_rate_cents);
+        Livewire::actingAs($actor)->test(RequestActions::class, ['careRequest' => $request->id])->call('edit')
+            ->set('form.slots.0.start_time', '13:00')->set('form.slots.0.end_time', '15:00')->call('save')->assertHasNoErrors();
+        $rescheduled = $plan->generatedBookings()->where('status', 'scheduled')->whereDate('scheduled_start_at', $original->scheduled_start_at->toDateString())->sole();
+        $this->assertSame(3500, $rescheduled->caregiver_gross_rate_cents);
+        $this->assertSame($original->caregiver_pay_key, $rescheduled->caregiver_pay_key);
+        $this->assertSame(3000, $rescheduled->family_care_rate_cents);
+        app(CarePlanOccurrenceService::class)->materialize($plan->fresh());
+        $this->assertSame(3500, $rescheduled->fresh()->caregiver_gross_rate_cents);
+    }
+
+    public function test_removal_preserves_advertised_pay_but_not_assigned_caregiver_increase(): void
+    {
+        $request = $this->careRequest(['staff_managed' => true]);
+        $actor = User::factory()->create(['role' => 'admin']);
+        $pay = app(\App\Services\CustomerCare\CaregiverPayService::class);
+        $pay->save($actor, $request, '32', $pay->version($request));
+        $caregiver = $this->caregiver();
+        $application = $request->applications()->create(['caregiver_user_id' => $caregiver->id, 'status' => 'applied', 'proposed_rate' => 32]);
+        $result = app(\App\Services\Marketplace\CareRequestHiringService::class)->hire($request->family, $application);
+        $booking = $result['booking'];
+        $pay->save($actor, $booking, '37', $pay->version($booking));
+        $replacement = app(StaffCaregiverRemovalService::class)->remove($actor, $request->fresh(), $booking->id, 'visit', '');
+        $newCaregiver = $this->caregiver();
+        $this->assertSame(3200, app(\App\Support\MarketplacePricing::class)->caregiverQuoteForRequest($replacement, $newCaregiver->id)['caregiver_gross_rate_cents']);
+        $this->assertSame(3700, $booking->fresh()->caregiver_gross_rate_cents);
+    }
+
     private function caregiver(): User
     {
         $user = User::factory()->create(['role' => 'caregiver']);

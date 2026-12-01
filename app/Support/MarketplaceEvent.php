@@ -4,6 +4,8 @@ namespace App\Support;
 
 class MarketplaceEvent
 {
+    public const CAREGIVER_PAY_UPDATED = 'caregiver_pay_updated';
+
     public const INVITATION_SENT = 'invitation_sent';
 
     public const INVITATION_RECEIVED = 'invitation_received';
@@ -207,6 +209,7 @@ class MarketplaceEvent
             self::MESSAGE_RECEIVED,
             self::BOOKING_CHANGE_REQUESTED,
             self::BOOKING_CHANGE_ACCEPTED,
+            self::CAREGIVER_PAY_UPDATED,
             self::BOOKING_CHANGE_DECLINED,
             self::CAREGIVER_HIRED,
             self::HIRE_CONFIRMED,

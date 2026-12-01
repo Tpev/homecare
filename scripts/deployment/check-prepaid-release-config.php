@@ -7,7 +7,7 @@ $fail = static function (string $message): never {
     exit(1);
 };
 
-$usage = 'Usage: php check-prepaid-release-config.php CONFIG_PATH [--require-disabled | --match-sales-state OTHER_CONFIG_PATH] [--contract-version 1|2]';
+$usage = 'Usage: php check-prepaid-release-config.php CONFIG_PATH [--require-disabled | --match-sales-state OTHER_CONFIG_PATH] [--contract-version 1|2|3]';
 if ($argc < 2) {
     $fail($usage);
 }
@@ -23,7 +23,7 @@ for ($index = 2; $index < $argc; $index++) {
     } elseif ($argument === '--match-sales-state' && ! $hasMode && isset($argv[$index + 1]) && ! str_starts_with($argv[$index + 1], '--')) {
         $referencePath = $argv[++$index];
         $hasMode = true;
-    } elseif ($argument === '--contract-version' && ! $hasContract && in_array($argv[$index + 1] ?? null, ['1', '2'], true)) {
+    } elseif ($argument === '--contract-version' && ! $hasContract && in_array($argv[$index + 1] ?? null, ['1', '2', '3'], true)) {
         $contractVersion = $argv[++$index];
         $hasContract = true;
     } else {
@@ -99,7 +99,7 @@ $readFlags = static function (string $cachePath) use ($fail, $requiredKeys): arr
 };
 
 $flags = $readFlags($argv[1]);
-$expectedScope = $contractVersion === '2' ? 'family' : 'recipient';
+$expectedScope = in_array($contractVersion, ['2', '3'], true) ? 'family' : 'recipient';
 if ($flags['wallet_scope'] !== $expectedScope) {
     $fail('The cached wallet ownership scope does not match the verified prepaid contract.');
 }
@@ -112,7 +112,7 @@ if ($referencePath !== null) {
 $hasExposure = $flags['enabled'] || $flags['gifts_enabled'];
 $approvedPrivatePilot = $flags['pilot_only'] === true
     && $flags['pilot_emails'] === ['peverelli.t@gmail.com'];
-$approvedPublicRelease = $contractVersion === '2'
+$approvedPublicRelease = in_array($contractVersion, ['2', '3'], true)
     && $flags['wallet_scope'] === 'family'
     && $flags['pilot_only'] === false
     && $flags['pilot_emails'] === [];

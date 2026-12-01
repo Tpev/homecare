@@ -45,7 +45,14 @@ class CareRequestApplication extends Model
             'selected_days' => 'array',
             'offered_schedule' => 'array',
             'offer_version' => 'integer',
+            'caregiver_accepted_rate_cents' => 'integer',
+            'caregiver_pay_revision' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $offer) => app(\App\Support\CaregiverCompensation::class)->snapshotOffer($offer));
     }
 
     public function careRequest(): BelongsTo

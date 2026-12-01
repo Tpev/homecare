@@ -10,6 +10,16 @@
 <a class="hc-primary-button" href="{{ route('customer-care.create', $customer) }}">Create a request</a>
 </header>
 @include('customer-care.partials.care-assistance')
+@if($coverageShifts->isNotEmpty() && auth()->user()->canAccessCareRequests())
+<section class="hc-surface p-5 sm:p-6">
+    <h2 class="text-xl font-semibold">Continuous coverage · Upcoming shifts</h2>
+    <livewire:customer-care.caregiver-pay :family-account="$family->id" />
+    <div class="mt-4 space-y-3">@foreach($coverageShifts as $shift)
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t py-3"><div><p class="font-semibold">{{ $shift->scheduled_start_at->format('D, M j · g:i A') }} – {{ $shift->scheduled_end_at->format('g:i A') }}</p><p class="text-sm">{{ $shift->assignedCaregiver?->name ?? 'Needs caregiver' }} · {{ $shift->plan->title }}</p></div><button type="button" x-data class="hc-secondary-button" @click="$dispatch('customer-care-caregiver-pay', { shiftId: {{ $shift->id }} })">Caregiver pay</button></div>
+    @endforeach</div>
+    <div class="mt-4">{{ $coverageShifts->links() }}</div>
+</section>
+@endif
 <div class="grid items-start gap-6 lg:grid-cols-3">
 <section id="prepaid-hours" class="hc-surface p-5 sm:p-6">
 <p class="hc-care-eyebrow">Family balance</p>

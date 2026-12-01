@@ -100,6 +100,8 @@ class CareBooking extends Model
             'family_care_rate_cents' => 'integer',
             'family_processing_fee_rate_cents' => 'integer',
             'caregiver_gross_rate_cents' => 'integer',
+            'caregiver_pay_override_cents' => 'integer',
+            'caregiver_pay_revision' => 'integer',
             'pricing_snapshotted_at' => 'datetime',
             'agreement_snapshot' => 'array',
             'family_terms_accepted_at' => 'datetime',

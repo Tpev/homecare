@@ -16,6 +16,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\MarketplaceEvent;
 use App\Support\MarketplaceNotificationPresentation;
+use App\Support\MarketplacePricing;
 use App\Support\WeeklySchedule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -124,8 +125,9 @@ class MarketplaceNotificationContextBuilder
             $details->push($this->detail('Caregiver', $application->caregiver->name));
         }
 
-        if ($application->proposed_rate !== null) {
-            $details->push($this->detail('Proposed rate', $this->moneyFromDecimal($application->proposed_rate).'/hour'));
+        if ($recipient->role !== 'family' && $application->careRequest) {
+            $quote = app(MarketplacePricing::class)->caregiverQuoteForRequest($application->careRequest, (int) $application->caregiver_user_id);
+            $details->push($this->detail('Caregiver gross rate', $this->moneyFromDecimal($quote['caregiver_gross_rate_cents'] / 100).'/hour'));
         }
 
         if ($application->careRequest) {
@@ -140,6 +142,10 @@ class MarketplaceNotificationContextBuilder
     {
         $request->loadMissing('tasks:id,name');
         $details = collect([$this->detail('Care request', '#'.$request->id.' · '.$request->title)]);
+        if ($recipient->role === 'caregiver') {
+            $quote = app(MarketplacePricing::class)->caregiverQuoteForRequest($request, (int) $recipient->id);
+            $details->push($this->detail('Caregiver gross rate', $this->moneyFromDecimal($quote['caregiver_gross_rate_cents'] / 100).'/hour'));
+        }
         $details->push($this->detail('Care type', $request->isRecurring() ? 'Recurring care' : 'One-time care'));
 
         $timezone = $this->requestTimezone($request);

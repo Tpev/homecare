@@ -8,6 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ContinuousCoverageShiftOffer extends Model
 {
+    protected static function booted(): void
+    {
+        static::creating(function (self $offer) {
+            $shift = ContinuousCoverageShift::lockForUpdate()->findOrFail($offer->continuous_coverage_shift_id);
+            $quote = app(\App\Services\ContinuousCoverage\ContinuousCoveragePricingService::class)->quoteForShift($shift, $offer->caregiver);
+            $offer->forceFill(['caregiver_accepted_rate_cents' => $quote['caregiver_gross_rate_cents'],
+                'caregiver_accepted_fee_policy' => $quote['caregiver_fee_policy'], 'caregiver_pay_revision' => (int) $shift->caregiver_pay_revision]);
+        });
+    }
+
     use HasFactory;
 
     public const STATUS_PENDING = 'pending';
@@ -30,7 +40,7 @@ class ContinuousCoverageShiftOffer extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime', 'responded_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'responded_at' => 'datetime', 'caregiver_accepted_rate_cents' => 'integer', 'caregiver_pay_revision' => 'integer'];
     }
 
     public function replacementCase(): BelongsTo

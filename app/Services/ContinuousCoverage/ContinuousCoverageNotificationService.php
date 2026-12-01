@@ -657,6 +657,7 @@ class ContinuousCoverageNotificationService
                     $shift->plan,
                     $caregiver,
                     $shift->scheduled_minutes,
+                    $shift,
                 ),
             ];
         }

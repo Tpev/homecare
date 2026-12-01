@@ -86,6 +86,7 @@ class ContinuousCoverageBookingAdapter
                 'first_shortlist_at' => now(),
                 'first_hire_at' => now(),
             ]);
+            app(\App\Support\CaregiverCompensation::class)->copyShiftTerms($locked, $request);
             $request->forceFill(['care_assistance_pricing_agreement_id' => $plan->care_assistance_pricing_agreement_id])->save();
 
             $request->recipient()->create([
@@ -113,6 +114,9 @@ class ContinuousCoverageBookingAdapter
                 'cover_note' => 'Accepted through the family-approved Continuous Coverage care team.',
             ]);
 
+            $offeredPay = app(ContinuousCoveragePricingService::class)->quoteForShift($locked, $caregiver);
+            $application->forceFill(['caregiver_accepted_rate_cents' => $offeredPay['caregiver_gross_rate_cents'],
+                'caregiver_accepted_fee_policy' => $offeredPay['caregiver_fee_policy']])->saveQuietly();
             $booking = CareBooking::query()->create([
                 'care_request_id' => $request->id,
                 'occurrence_key' => $occurrenceKey,

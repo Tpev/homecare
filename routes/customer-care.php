@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', EnsureCustomerCareAccess::class, CareHoursPrivacyHeaders::class])
     ->prefix('admin/customer-care')->name('customer-care.')->group(function (): void {
         Route::get('/', [CustomerCareController::class, 'index'])->name('index');
+        Route::view('/caregiver-pay-guide', 'customer-care.caregiver-pay-guide')->name('caregiver-pay-guide');
         Route::get('/roster', \App\Livewire\CustomerCare\CaregiverRosterWorkspace::class)
             ->middleware(\App\Http\Middleware\EnsureCareRosterAccess::class)->name('roster');
         Route::get('/gifts', [CustomerCareController::class, 'gifts'])->name('gifts');

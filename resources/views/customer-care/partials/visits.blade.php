@@ -10,7 +10,7 @@
 <input type="hidden" name="action" value="hire">
 <label class="block text-sm font-semibold">Caregiver<select class="mt-2 block w-full rounded-xl border px-3 py-2 text-sm font-normal focus:border-[#23483F] focus:ring-[#23483F]" name="caregiver_id" required>
 <option value="">Choose an eligible caregiver</option>
-@foreach($placements as $candidate)<option value="{{ $candidate->id }}">{{ $candidate->name }} — {{ $candidate->city }}</option>
+@foreach($placements as $candidate)<option value="{{ $candidate->id }}">{{ $candidate->name }} — {{ $candidate->city }} · Gross pay ${{ number_format(app(\App\Support\MarketplacePricing::class)->caregiverQuoteForRequest($careRequest, $candidate->id)['caregiver_gross_rate_cents'] / 100, 2) }}/hour</option>
 @endforeach
 </select>
 </label>
@@ -70,6 +70,7 @@
                         <div><p class="hc-care-eyebrow">Visit #{{ $booking->id }}</p><h3 class="mt-1 text-lg font-semibold">{{ $booking->scheduled_start_at?->format('D, M j · g:i A') }} – {{ $booking->scheduled_end_at?->format('g:i A') }}</h3><p class="hc-care-subtitle">{{ $booking->caregiver?->name }}</p></div>
                         <div class="flex flex-wrap items-center gap-3">
                             @if(! $careRequest->staff_archived_at && auth()->user()->canAccessCareRequests() && ! $booking->replacement_released_at)
+                                <button type="button" x-data class="hc-secondary-button" @click="$dispatch('customer-care-caregiver-pay', { bookingId: {{ $booking->id }} })">Caregiver pay</button>
                                 @if($booking->status === 'scheduled')<button type="button" x-data class="hc-secondary-button" @click="$dispatch('customer-care-edit-visit', { bookingId: {{ $booking->id }} })">Edit visit</button>@endif
                                 @if(in_array($booking->status, ['scheduled', 'in_progress', 'paused']) && $booking->scheduled_end_at?->isFuture())<button type="button" x-data class="hc-secondary-button" @click="$dispatch('customer-care-remove-caregiver', { bookingId: {{ $booking->id }} })">Remove caregiver</button>@endif
                             @endif
@@ -77,10 +78,14 @@
                         </div>
                     </div>
                     <dl class="mt-5 grid gap-4 border-y border-[#E3D6C5] py-4 sm:grid-cols-3">
+                        <div><dt class="hc-care-meta">Caregiver gross pay</dt><dd class="mt-1 text-sm font-semibold">${{ number_format(app(\App\Support\MarketplacePricing::class)->caregiverRateForBooking($booking), 2) }}/hour @if($booking->caregiver_pay_key) · Custom terms @endif</dd></div>
                         <div><dt class="hc-care-meta">Actual care</dt><dd class="mt-1 text-sm font-semibold">{{ $booking->worked_minutes !== null ? \App\Models\CareHourAccount::formatMinutes($booking->worked_minutes) : 'Not recorded yet' }}</dd></div>
                         <div><dt class="hc-care-meta">Hours review</dt><dd class="mt-1 text-sm font-semibold">{{ $booking->family_confirmed_at ? 'Approved' : ($booking->status === 'cancelled' ? 'Not required' : 'Awaiting approval') }}</dd></div>
-                        <div><dt class="hc-care-meta">Payment</dt><dd class="mt-1 text-sm font-semibold">{{ ucfirst(str_replace('_', ' ', $booking->careHourFunding?->status ?? 'Card billing')) }}</dd></div>
+                        <div><dt class="hc-care-meta">Payment</dt><dd class="mt-1 text-sm font-semibold">{{ ucfirst(str_replace('_', ' ', $booking->careHourSettlement?->status ?? $booking->payment?->status ?? $booking->careHourFunding?->status ?? 'Card billing')) }}</dd></div>
                     </dl>
+                    @if($booking->payment?->status === 'transfer_failed')
+                        <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Caregiver payment pending. Recorded earnings remain owed. {{ $booking->payment->last_error }}</p>
+                    @endif
                     @if($booking->careHourSettlement && ($booking->careHourSettlement->card_minutes > 0 || in_array($booking->careHourSettlement->status, ['payment_attention', 'funding_on_hold', 'reconciliation_pending'])))
                         <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{{ ucfirst(str_replace('_', ' ', $booking->careHourSettlement->status)) }}. @if($booking->careHourSettlement->card_minutes > 0){{ $booking->careHourSettlement->card_minutes }} minutes need coverage. Add prepaid hours, then approve again.@endif</p>
                     @endif

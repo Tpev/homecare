@@ -58,7 +58,7 @@ class AiSupportPricingTruth
             }
         }
 
-        return $answer.' An applicable pricing agreement or an existing booking may differ. Review the exact care before confirming.'
+        return $answer.' An applicable pricing agreement, Care Assistance programme or custom caregiver rate for a shift may differ. A caregiver-only rate change leaves family pricing unchanged. Review the exact care before confirming.'
             .$this->additionalChargeBoundary($message);
     }
 

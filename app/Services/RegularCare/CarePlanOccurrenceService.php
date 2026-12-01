@@ -519,6 +519,7 @@ class CarePlanOccurrenceService
                     'expected_minutes' => (int) $occurrence['start']->diffInMinutes($occurrence['end'], false),
                 ]);
 
+                app(\App\Support\CaregiverCompensation::class)->restoreRescheduledTerms($booking, $plan);
                 app(\App\Services\CareHours\PrepaidBookingFundingService::class)->inheritPlanSelection($booking);
                 $this->trust->seedTaskChecks($booking, $request->fresh(['tasks']));
                 $this->trust->recordEvent($booking, null, 'system', 'regular_care_visit_created', [

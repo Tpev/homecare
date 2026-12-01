@@ -144,6 +144,10 @@ class DonLegacyPricingService
                     continue;
                 }
                 $attributes = array_merge($agreement->snapshotAttributes(), ['pricing_version' => $this->pricing->currentVersion()]);
+                if ($booking->caregiver_pay_key) {
+                    $attributes['caregiver_gross_rate_cents'] = $booking->caregiver_gross_rate_cents;
+                    $attributes['caregiver_fee_policy'] = $booking->caregiver_fee_policy;
+                }
                 $before = $booking->only(array_keys($attributes));
                 if ($before == $attributes && (! $payment || $payment->only(array_keys($attributes)) == $attributes)) {
                     continue;

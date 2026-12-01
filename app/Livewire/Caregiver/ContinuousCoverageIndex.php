@@ -402,7 +402,7 @@ class ContinuousCoverageIndex extends Component
             $lane->id => $pricing->caregiverEarningsLabel($lane->plan, $caregiver, $lane->duration_minutes),
         ]);
         $offerEarningEstimates = $offers->mapWithKeys(fn (ContinuousCoverageShiftOffer $offer): array => [
-            $offer->id => $pricing->caregiverEarningsLabel($offer->shift->plan, $caregiver, $offer->shift->scheduled_minutes),
+            $offer->id => $pricing->caregiverEarningsLabel($offer->shift->plan, $caregiver, $offer->shift->scheduled_minutes, $offer->shift),
         ]);
         $requestableLaneEarningEstimates = $requestableLanes->mapWithKeys(fn (ContinuousCoverageShiftTemplate $lane): array => [
             $lane->id => $pricing->caregiverEarningsLabel($lane->plan, $caregiver, $lane->duration_minutes),

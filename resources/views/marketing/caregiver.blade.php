@@ -320,7 +320,7 @@
 
         <section class="earnings" id="earnings" aria-labelledby="earnings-title">
             <div class="earnings-copy"><p class="eyebrow">Clear earnings</p><h2 id="earnings-title">See the pay before you claim the shift.</h2><p>Every eligible shift shows its expected length and gross earnings up front. After family approval, LoLo shows the actual processing fee, net earnings, and transfer to your Stripe balance.</p><a class="text-link" href="{{ route('caregiver.register') }}">Start your profile →</a></div>
-            <div class="money-card" aria-label="LoLo caregiver earnings"><span>Your caregiver rate</span><strong>Earn $27/hr*</strong><p>Estimated gross shift earnings are shown before you claim.</p><div><p><small>Before the visit</small><b>Gross earnings shown</b></p><p><small>After approval</small><b>Stripe balance transfer tracked</b></p></div><p class="fee-note">*Before actual Stripe processing fees on each successful family charge. Refund costs, dispute fees, and optional instant-payout fees are not deducted.</p></div>
+            <div class="money-card" aria-label="LoLo caregiver earnings"><span>Standard caregiver rate</span><strong>$27/hr*</strong><p>Care Assistance and custom shift rates may differ. Review the gross earnings shown before you claim.</p><div><p><small>Before the visit</small><b>Gross earnings shown</b></p><p><small>After approval</small><b>Stripe balance transfer tracked</b></p></div><p class="fee-note">*Before actual Stripe processing fees on each successful family charge. Refund costs, dispute fees, and optional instant-payout fees are not deducted.</p></div>
         </section>
 
         <section class="section work" id="work" aria-labelledby="work-title">

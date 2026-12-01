@@ -54,7 +54,8 @@ class PrepaidBookingSettlementService
             $usage = $this->ledger->settle($booking, $prepaidTarget);
             $used = (int) $usage['used_minutes'];
             $changed = $current && ((int) $current->worked_minutes !== $minutes || (int) $current->prepaid_minutes !== $used
-                || $current->package_fee_cents !== $usage['processing_fee_cents']);
+                || $current->package_fee_cents !== $usage['processing_fee_cents']
+                || (int) $current->caregiver_gross_cents !== $this->pricing->prorateHourlyCents((int) $booking->caregiver_gross_rate_cents, $minutes));
 
             return CareHourSettlement::updateOrCreate(['care_booking_id' => $booking->id], [
                 'care_hour_booking_funding_id' => $record->id, 'worked_minutes' => $minutes,
@@ -234,6 +235,9 @@ class PrepaidBookingSettlementService
         }
         $netEarnings = $feesKnown && $settlement->package_fee_cents !== null
             ? (int) $settlement->caregiver_gross_cents - (int) $settlement->package_fee_cents - $fees : null;
+        if ($booking->caregiver_pay_key && $netEarnings !== null) {
+            $netEarnings = max(0, $netEarnings);
+        }
         $coveredMinutes = (int) $settlement->prepaid_minutes + ($target > 0 ? (int) floor($settlement->card_minutes * min($cash, $target) / $target) : 0);
         $coveredGross = $coveredMinutes > 0 ? $this->pricing->prorateHourlyCents((int) ($booking->caregiver_gross_rate_cents ?? $this->pricing->caregiverGrossHourlyCents()), $coveredMinutes) : 0;
         $payable = $netEarnings === null || $netEarnings < 0 ? null : max(0, min($netEarnings, $coveredGross - (int) $packageFee - $fees));

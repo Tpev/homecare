@@ -10,6 +10,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CareRequestInvitation extends Model
 {
+    protected static function booted(): void
+    {
+        static::creating(fn (self $offer) => app(\App\Support\CaregiverCompensation::class)->snapshotOffer($offer));
+    }
+
     use BelongsToFamilyAccount, HasFactory;
 
     public const SLA_HOURS = 12;
@@ -42,6 +47,8 @@ class CareRequestInvitation extends Model
     protected function casts(): array
     {
         return [
+            'caregiver_accepted_rate_cents' => 'integer',
+            'caregiver_pay_revision' => 'integer',
             'expires_at' => 'datetime',
             'responded_at' => 'datetime',
         ];

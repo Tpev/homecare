@@ -14,7 +14,7 @@ class MarketplacePricing
     /**
      * @return array<string, mixed>
      */
-    public function currentSnapshotAttributes(?CareBooking $booking = null): array
+    public function currentSnapshotAttributes(?CareBooking $booking = null, bool $includeCaregiverOverride = true): array
     {
         $attributes = [
             'pricing_version' => $this->currentVersion(),
@@ -35,7 +35,9 @@ class MarketplacePricing
             }
         }
 
-        return $attributes;
+        return $booking && $includeCaregiverOverride
+            ? app(CaregiverCompensation::class)->apply($booking, $attributes)
+            : $attributes;
     }
 
     public function agreementForPair(int $familyAccountId, int $caregiverUserId, bool $includeCareAssistance = true): ?CarePricingAgreement
@@ -152,7 +154,12 @@ class MarketplacePricing
             return false;
         }
         if ($agreement->all_caregivers || $agreement->program === CarePricingAgreement::CARE_ASSISTANCE) {
-            return $booking->only(array_keys($agreement->snapshotAttributes())) != $agreement->snapshotAttributes();
+            $expected = $agreement->snapshotAttributes();
+            if ($booking->caregiver_pay_key || $booking->caregiver_pay_override_cents !== null) {
+                unset($expected['caregiver_gross_rate_cents']);
+            }
+
+            return $booking->only(array_keys($expected)) != $expected;
         }
 
         return ! $booking->pricing_agreement_id;
@@ -198,6 +205,7 @@ class MarketplacePricing
     public function usesCurrentPricing(CareBooking $booking): bool
     {
         return (string) $booking->pricing_version === $this->currentVersion()
+            || ($booking->caregiver_pay_key && filled($booking->pricing_version))
             || ($booking->pricing_agreement_id && filled($booking->pricing_version));
     }
 
@@ -279,6 +287,8 @@ class MarketplacePricing
             'subtotal_cents' => $familyCare,
             'platform_fee_percent' => 0.0,
             'platform_fee_cents' => max(0, $total - $caregiverGross),
+            'platform_margin_cents' => $total - max(0, $caregiverGross - $this->caregiverProcessingFeeCents($booking, $stripeProcessingFeeCents)) - $stripeProcessingFeeCents,
+            'platform_contribution_cents' => max(0, max(0, $caregiverGross - $this->caregiverProcessingFeeCents($booking, $stripeProcessingFeeCents)) + $stripeProcessingFeeCents - $total),
             'total_charge_cents' => $total,
             'caregiver_amount_cents' => max(0, $caregiverGross - $this->caregiverProcessingFeeCents($booking, $stripeProcessingFeeCents)),
             'caregiver_processing_fee_cents' => $this->caregiverProcessingFeeCents($booking, $stripeProcessingFeeCents),
