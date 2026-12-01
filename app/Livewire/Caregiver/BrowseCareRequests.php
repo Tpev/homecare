@@ -180,7 +180,8 @@ class BrowseCareRequests extends Component
         $total = round($hours * $rate, 2);
 
         $covered = $quote['caregiver_fee_policy'] === \App\Models\CarePricingAgreement::PLATFORM_PAYS_PROCESSING;
-        return sprintf('%sh at $%s/hr%s - about $%s %s', $hoursLabel, number_format($rate, 2), $covered ? '' : '*', number_format($total, 2), $covered ? 'earnings' : 'gross');
+
+        return sprintf('%sh at $%s/hr%s - about $%s earnings', $hoursLabel, number_format($rate, 2), $covered ? '' : '*', number_format($total, 2));
     }
 
     public function postedLabel(CareRequest $request): string

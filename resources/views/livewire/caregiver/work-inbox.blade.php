@@ -275,7 +275,7 @@
                                     <p class="text-[#E7ECF1]">
                                         @ ${{ number_format((float) data_get($item, 'compensation.hourly_rate', 0), 2) }}/hr{{ data_get($item, 'compensation.processing_covered') ? '' : '*' }}
                                     </p>
-                                    <p class="pt-1 text-xs text-[#D7DEE6]">{{ data_get($item, 'compensation.processing_covered') ? 'LoLo covers payment processing costs.' : '*Gross earnings before Stripe processing fees.' }}</p>
+                                    @if (data_get($item, 'compensation.processing_covered'))<p class="pt-1 text-xs text-[#D7DEE6]">LoLo covers payment processing costs.</p>@endif
                                 </div>
                             </div>
                         @else

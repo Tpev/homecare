@@ -158,7 +158,7 @@
                                 $processingCovered = $payQuote['caregiver_fee_policy'] === \App\Models\CarePricingAgreement::PLATFORM_PAYS_PROCESSING;
                             @endphp
                             <p class="mt-1 text-sm font-medium text-[#17313F]">{{ $payLine ?: '$'.number_format($payQuote['caregiver_gross_rate_cents'] / 100, 2).'/hr'.($processingCovered ? '' : '*').' after schedule is confirmed' }}</p>
-                            <p class="mt-1 text-xs text-[#607080]">{{ $processingCovered ? 'LoLo covers payment processing costs.' : '*Gross earnings before Stripe processing fees.' }}</p>
+                            @if ($processingCovered)<p class="mt-1 text-xs text-[#607080]">LoLo covers payment processing costs.</p>@endif
                         </div>
                     </div>
 

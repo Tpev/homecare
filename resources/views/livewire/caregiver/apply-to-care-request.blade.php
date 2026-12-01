@@ -123,7 +123,7 @@
                 <div>
                     <h1 class="text-2xl font-display font-semibold text-[#17313F]">{{ $requestItem->title }}</h1>
                     <x-care-assistance-badge :active="$requestItem->isCareAssistance()" />
-                    @if($requestItem->isCareAssistance())<p class="mt-2 text-sm font-semibold">Caregiver pay: ${{ number_format($ratePerHour, 2) }}/hour before Stripe processing fees.</p>@endif
+                    @if($requestItem->isCareAssistance())<p class="mt-2 text-sm font-semibold">Caregiver pay: ${{ number_format($ratePerHour, 2) }}/hour{{ $processingCovered ? '' : '*' }}</p>@endif
                     <p class="mt-1 text-sm text-[#607080]">
                         {{ $requestItem->city }}, {{ $requestItem->state }}
                         - {{ $requestItem->request_type === \App\Models\CareRequest::TYPE_ONE_TIME ? 'One-time' : 'Recurring' }}
@@ -266,7 +266,7 @@
                         @if ($estimatedRequestTotal !== null)
                             <p class="mt-1 font-display text-4xl font-semibold text-emerald-300">${{ number_format($estimatedRequestTotal, 2) }}</p>
                             <p class="mt-3 text-sm text-[#E7ECF1]">{{ $estimatedRequestHoursLabel }}h @ ${{ number_format($ratePerHour, 2) }}/hr{{ $processingCovered ? '' : '*' }}</p>
-                            <p class="mt-2 text-xs text-[#D7DEE6]">{{ $processingCovered ? 'Agreed earnings. LoLo covers payment processing costs.' : '*Gross earnings before Stripe processing fees. Refund costs, dispute fees, and optional instant-payout fees are not deducted from this rate.' }}</p>
+                            @if ($processingCovered)<p class="mt-2 text-xs text-[#D7DEE6]">Agreed earnings. LoLo covers payment processing costs.</p>@endif
                         @else
                             <p class="mt-2 text-sm leading-6 text-[#E7ECF1]">Earnings estimate appears once the visit duration is set.</p>
                         @endif
@@ -592,8 +592,8 @@
             @elseif ($existingApplication)
                 <div class="space-y-3 text-sm">
                     <p><span class="font-medium">Status:</span> {{ strtoupper($existingApplication->status) }}</p>
-                    <p><span class="font-medium">{{ $processingCovered ? 'Agreed caregiver rate:' : 'Gross caregiver rate:' }}</span> ${{ number_format($ratePerHour, 2) }}/hr{{ $processingCovered ? '' : '*' }}</p>
-                    <p class="text-xs text-[#607080]">{{ $processingCovered ? 'LoLo covers payment processing costs.' : '*Before Stripe processing fees.' }}</p>
+                    <p><span class="font-medium">Caregiver rate:</span> ${{ number_format($ratePerHour, 2) }}/hr{{ $processingCovered ? '' : '*' }}</p>
+                    @if ($processingCovered)<p class="text-xs text-[#607080]">LoLo covers payment processing costs.</p>@endif
                     <p class="whitespace-pre-line text-[#4B5B6B]">{{ $existingApplication->cover_note ?: '-' }}</p>
                 </div>
             @else
@@ -728,7 +728,7 @@
                 >
                     <div x-show="panel === 'live'" x-transition class="space-y-2">
                         <p class="mt-2 text-sm font-semibold text-white">Your earnings rate: ${{ number_format($ratePerHour, 2) }}/hr{{ $processingCovered ? '' : '*' }}</p>
-                        <p class="mt-1 text-xs text-[#D7DEE6]">{{ $processingCovered ? 'LoLo covers payment processing costs.' : '*Before Stripe processing fees.' }}</p>
+                        @if ($processingCovered)<p class="mt-1 text-xs text-[#D7DEE6]">LoLo covers payment processing costs.</p>@endif
                         @if ($booking->status === \App\Models\CareBooking::STATUS_SCHEDULED && ! $booking->caregiver_terms_accepted_at && ! $isExpiredRegularVisit)
                             <div class="rounded-xl border border-amber-300/40 bg-amber-500/10 px-3 py-3 text-sm text-amber-100">
                                 Accept the agreement first, then check in when you arrive.

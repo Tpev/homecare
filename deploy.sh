@@ -505,6 +505,7 @@ app/Services/Payments/DonLegacyPricingService.php
 app/Livewire/Caregiver/ContinuousCoverageIndex.php
 resources/views/livewire/customer-care/caregiver-pay.blade.php
 resources/views/customer-care/caregiver-pay-guide.blade.php
+resources/views/layouts/app.blade.php
 FILES
 }
 

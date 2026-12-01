@@ -97,6 +97,9 @@
                         <p class="text-xs text-[#6E746F]">&copy; {{ now()->year }} LoLo Care Inc</p>
                         <x-legal-links />
                     </div>
+                    @if (auth()->user()?->role === 'caregiver' && request()->routeIs('care-requests.*', 'caregiver.work-inbox.index', 'caregiver.shifts.index'))
+                        <p class="mt-3 text-xs leading-relaxed text-[#6E746F]" data-caregiver-processing-note>* Earnings marked with an asterisk are before Stripe processing fees. Refund costs, dispute fees, and optional instant-payout fees are not deducted from the hourly rate.</p>
+                    @endif
                 </div>
             </footer>
         </div>

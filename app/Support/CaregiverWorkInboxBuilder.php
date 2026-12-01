@@ -714,12 +714,11 @@ class CaregiverWorkInboxBuilder
             'total' => $total,
             'processing_covered' => $processingCovered,
             'line' => sprintf(
-                '%sh @ $%s/hr%s • $%s %s',
+                '%sh @ $%s/hr%s • $%s earnings',
                 $hoursLabel,
                 number_format($hourlyRate, 2),
                 $processingCovered ? '' : '*',
-                number_format($total, 2),
-                $processingCovered ? 'earnings' : 'gross earnings'
+                number_format($total, 2)
             ),
         ];
     }
