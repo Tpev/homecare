@@ -57,7 +57,7 @@ reject require_prepaid_compatibility "$two" "$one"
 printf 'recovery\n' > "$one/app/recovery.php"
 
 cp "$one/$PREPAID_MANIFEST" "$SANDBOX/saved-manifest"
-printf 'homecare-prepaid-care-hours-v4\n' > "$one/$PREPAID_MANIFEST"
+printf 'homecare-prepaid-care-hours-v5\n' > "$one/$PREPAID_MANIFEST"
 reject require_prepaid_compatibility "$one" "$two"
 cp "$SANDBOX/saved-manifest" "$one/$PREPAID_MANIFEST"
 printf 'unknown\n' > "$PREPAID_FLOOR_FILE"
@@ -160,4 +160,29 @@ printf 'broken\n' > "$custom/app/shift-pay.php"
 require_prepaid_compatibility "$custom" "$custom_repair"
 reject require_prepaid_compatibility "$custom_repair" "$custom"
 
-printf 'Prepaid rollback state smoke passed (v1/v2/v3 floors, integrity, repair, flush failure and screening cases).\n'
+# Manual allocations must never reach old workers that recalculate and pay again.
+manual_reconciliation_compatibility_files() { printf '%s\n' app/manual-pay.php; }
+manual="$SANDBOX/manual-pay" manual_repair="$SANDBOX/manual-repair"
+for release in "$manual" "$manual_repair"; do
+  mkdir -p "$release/app" "$release/docs/deployment"
+  printf 'handler\n' > "$release/app/handler.php"
+  printf 'recovery\n' > "$release/app/recovery.php"
+  printf 'family wallet\n' > "$release/app/family-wallet.php"
+  printf 'custom shift pay\n' > "$release/app/shift-pay.php"
+  printf 'manual allocations\n' > "$release/app/manual-pay.php"
+  print_prepaid_manifest "$release" 4 > "$release/$PREPAID_MANIFEST"
+done
+require_prepaid_compatibility "$custom_repair" "$manual" activate
+[[ "$(prepaid_floor_version)" == 4 ]] || fail 'Manual payment floor was not pinned.'
+reject require_prepaid_compatibility "$manual" "$custom_repair"
+persist_prepaid_floor 3
+[[ "$(prepaid_floor_version)" == 4 ]] || fail 'Manual payment floor was downgraded.'
+NEW_RELEASE="$manual" OLD_RELEASE="$custom_repair"
+reject rollback_target_is_safe
+OLD_RELEASE="$manual_repair"
+rollback_target_is_safe
+printf 'broken\n' > "$manual/app/manual-pay.php"
+require_prepaid_compatibility "$manual" "$manual_repair"
+reject require_prepaid_compatibility "$manual_repair" "$manual"
+
+printf 'Prepaid rollback state smoke passed (v1/v2/v3/v4 floors, integrity, repair, flush failure and screening cases).\n'

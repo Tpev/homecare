@@ -153,6 +153,10 @@ try {
     $run([$public, '--contract-version', '3'], 0, 'cached flags are valid booleans');
     $run([$public, '--require-disabled', '--contract-version', '3'], 0, 'first-adoption exposure is the approved public family-wallet release');
     $run([$public, '--match-sales-state', $public, '--contract-version', '3'], 0, 'rollback exposure flags match');
+    $run([$public, '--contract-version', '4'], 0, 'cached flags are valid booleans');
+    $run([$public, '--require-disabled', '--contract-version', '4'], 0, 'first-adoption exposure is the approved public family-wallet release');
+    $run([$public, '--match-sales-state', $public, '--contract-version', '4'], 0, 'rollback exposure flags match');
+    $run([$base, '--contract-version', '4'], 1, 'wallet ownership scope does not match');
     // The already-installed v2 driver invokes this candidate-owned checker with
     // these arguments. No driver replacement or shared .env mutation is needed.
     $run([$public, '--require-disabled', '--contract-version', '2'], 0, 'first-adoption exposure is the approved public family-wallet release');
@@ -181,7 +185,7 @@ try {
         $path = $fixture('invalid-wallet-scope-'.$index, ['care_hours' => $baseFlags + ['wallet_scope' => $invalidScope]]);
         $run([$path, '--contract-version', '2'], 1, 'wallet_scope setting must be recipient or family');
     }
-    foreach ([[], ['0'], ['4'], ['family'], ['2', '--contract-version', '2']] as $arguments) {
+    foreach ([[], ['0'], ['5'], ['family'], ['2', '--contract-version', '2']] as $arguments) {
         $run([$familyWallet, '--contract-version', ...$arguments], 1, 'Usage:');
     }
     foreach ($exposureKeys as $key) {

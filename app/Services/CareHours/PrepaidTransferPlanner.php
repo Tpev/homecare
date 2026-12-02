@@ -206,6 +206,9 @@ class PrepaidTransferPlanner
     /** Record existing provider truth on a held visit, without creating a new payout. */
     public function recoverHeldOperations(CareHourSettlement $settlement): void
     {
+        if (TanyaPayoutReconciliation::guarded((int) $settlement->care_booking_id)) {
+            return;
+        }
         foreach ($settlement->operations()->whereIn('kind', ['transfer', 'reversal'])
             ->whereIn('status', ['unknown', 'requested'])->orderBy('id')->get() as $operation) {
             try {
@@ -429,6 +432,9 @@ class PrepaidTransferPlanner
 
     private function syncPayout(CareHourSettlement $settlement): void
     {
+        if (TanyaPayoutReconciliation::guarded((int) $settlement->care_booking_id)) {
+            return;
+        }
         DB::transaction(function () use ($settlement) {
             $booking = $settlement->booking;
             $item = CaregiverPayoutItem::where('care_booking_id', $booking->id)->first();
@@ -494,6 +500,9 @@ class PrepaidTransferPlanner
 
     public function handleProviderEvent(string $type, array $object, ?bool $livemode = null, ?string $connectedAccount = null): bool
     {
+        if (app(TanyaPayoutReconciliation::class)->handleTransferEvent($object, $livemode, $connectedAccount)) {
+            return true;
+        }
         $id = data_get($object, 'metadata.care_hour_operation_id');
         $operation = CareHourPaymentOperation::where('kind', 'transfer')->where(function ($q) use ($id, $object) {
             $q->where('public_id', $id ?: '__none__')->orWhere('stripe_transfer_id', $object['id'] ?? '__none__');

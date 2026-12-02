@@ -29,6 +29,9 @@ class PrepaidBookingSettlementService
 
     private function settleLocked(int $bookingId): CareHourSettlement
     {
+        if (TanyaPayoutReconciliation::guarded($bookingId)) {
+            return CareHourSettlement::where('care_booking_id', $bookingId)->firstOrFail();
+        }
         $settlement = DB::transaction(function () use ($bookingId) {
             // A callback may have loaded this visit before waiting for a correction to finish.
             // Keep the authoritative booking locked through the ledger and settlement changes.
@@ -120,6 +123,9 @@ class PrepaidBookingSettlementService
     /** Recheck live state at each money-moving boundary, never an eager-loaded booking. */
     public function holdForVisitState(CareHourSettlement $settlement): bool
     {
+        if (TanyaPayoutReconciliation::guarded((int) $settlement->care_booking_id)) {
+            return true;
+        }
         $booking = CareBooking::findOrFail($settlement->care_booking_id);
         $funding = $settlement->funding()->firstOrFail();
         $settlement->setRelation('booking', $booking);
@@ -144,6 +150,9 @@ class PrepaidBookingSettlementService
 
     private function reconcileLocked(CareHourSettlement $settlement): CareHourSettlement
     {
+        if (TanyaPayoutReconciliation::guarded((int) $settlement->care_booking_id)) {
+            return $settlement->fresh();
+        }
         if ($this->funding->hasDisputedShortfall($settlement->funding)) {
             app(PrepaidShortfallDisputeService::class)->reconcile($settlement->funding);
             $settlement->update([
