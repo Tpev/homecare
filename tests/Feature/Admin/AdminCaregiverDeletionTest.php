@@ -137,6 +137,7 @@ class AdminCaregiverDeletionTest extends TestCase
         $notification = $caregiver->notifications()->create(['id' => Str::uuid(), 'type' => 'test', 'data' => []]);
         $family = User::factory()->create(['role' => 'family']);
         $records = $this->recruitment($caregiver, $family, $this->request($family), $admin);
+        $records += $this->supportHistory($caregiver);
         Schema::create('caregiver_deletion_test_dependencies', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
@@ -187,6 +188,8 @@ class AdminCaregiverDeletionTest extends TestCase
         $requestId = $this->request($family);
         $removed = $this->recruitment($caregiver, $family, $requestId, $admin);
         $retained = $this->recruitment($other, $family, $requestId, $admin);
+        $removed += $this->supportHistory($caregiver);
+        $retained += $this->supportHistory($other);
 
         if ($surface === 'profile') {
             Livewire::actingAs($admin)->test(UserShow::class, ['user' => $caregiver])
@@ -221,6 +224,7 @@ class AdminCaregiverDeletionTest extends TestCase
         $family = User::factory()->create(['role' => 'family']);
         $requestId = $this->request($family);
         $records = $this->recruitment($caregiver, $family, $requestId, $admin);
+        $records += $this->supportHistory($caregiver);
         $bookingId = DB::table('care_bookings')->insertGetId([
             'care_request_id' => $requestId, 'care_request_application_id' => $records['care_request_applications'],
             'family_user_id' => $family->id, 'caregiver_user_id' => $caregiver->id, 'status' => 'cancelled',
@@ -266,6 +270,72 @@ class AdminCaregiverDeletionTest extends TestCase
                 ->assertDontSee('Delete caregiver account')->call('deleteCaregiver')->assertForbidden();
             $this->assertDatabaseHas('users', ['id' => $target->id]);
         }
+    }
+
+    public function test_support_tickets_opened_by_other_users_survive_caregiver_deletion(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $caregiver = User::factory()->create(['role' => 'caregiver']);
+        $family = User::factory()->create(['role' => 'family']);
+        $retained = $this->supportHistory($family);
+        DB::table('support_tickets')->where('id', $retained['support_tickets'])->update([
+            'counterparty_user_id' => $caregiver->id, 'last_public_message_sender_id' => $caregiver->id,
+        ]);
+        $replyId = DB::table('support_ticket_messages')->insertGetId([
+            'support_ticket_id' => $retained['support_tickets'], 'sender_user_id' => $caregiver->id,
+            'body' => 'Caregiver reply on the family ticket',
+        ]);
+
+        Livewire::actingAs($admin)->test(UserShow::class, ['user' => $caregiver])
+            ->call('deleteCaregiver')->assertHasNoErrors()->assertRedirect(route('admin.users.index'));
+
+        $this->assertDatabaseMissing('users', ['id' => $caregiver->id]);
+        foreach ($retained as $table => $id) {
+            $this->assertDatabaseHas($table, ['id' => $id]);
+        }
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $retained['support_tickets'], 'opener_user_id' => $family->id,
+            'counterparty_user_id' => null, 'last_public_message_sender_id' => null,
+        ]);
+        $this->assertDatabaseHas('support_ticket_messages', [
+            'id' => $replyId, 'sender_user_id' => null, 'body' => 'Caregiver reply on the family ticket',
+        ]);
+    }
+
+    /** @return array<string, int|string> */
+    private function supportHistory(User $opener): array
+    {
+        $records = [];
+        $records['support_tickets'] = DB::table('support_tickets')->insertGetId([
+            'opener_user_id' => $opener->id, 'status' => 'open', 'subject' => 'Account help', 'description' => 'Help with setup.',
+        ]);
+        $ticket = ['support_ticket_id' => $records['support_tickets']];
+        $records['support_ticket_messages'] = DB::table('support_ticket_messages')->insertGetId($ticket + [
+            'sender_user_id' => $opener->id, 'body' => 'A support conversation',
+        ]);
+        $records['support_ticket_activities'] = DB::table('support_ticket_activities')->insertGetId($ticket + [
+            'actor_user_id' => $opener->id, 'action' => 'opened',
+        ]);
+        foreach ([
+            'ai_support_request_drafts' => [],
+            'ai_support_message_actions' => ['support_ticket_message_id' => $records['support_ticket_messages'], 'action_type' => 'navigate'],
+            'ai_support_guided_tasks' => ['task_type' => 'profile', 'state' => 'active', 'navigation_target_id' => 'profile'],
+            'ai_support_preparations' => [
+                'contract_id' => 'profile', 'contract_version' => '1', 'state' => 'ready', 'navigation_target_id' => 'profile',
+                'payload' => '{}', 'fields_hash' => hash('sha256', 'test'),
+            ],
+            'ai_support_goal_journeys' => [
+                'journey_type' => 'profile', 'journey_version' => '1', 'state' => 'active', 'step_key' => 'start',
+                'started_at' => now(), 'last_activity_at' => now(),
+            ],
+        ] as $table => $attributes) {
+            $records[$table] = (string) Str::uuid();
+            DB::table($table)->insert($ticket + $attributes + [
+                'id' => $records[$table], 'actor_user_id' => $opener->id, 'expires_at' => now()->addDay(),
+            ]);
+        }
+
+        return $records;
     }
 
     private function request(User $family): int

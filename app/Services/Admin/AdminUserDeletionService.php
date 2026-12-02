@@ -54,6 +54,11 @@ class AdminUserDeletionService
                 foreach (['caregiver_roster_entries', 'care_request_conversations', 'care_request_invitations', 'care_request_applications', 'care_request_recruitments'] as $table) {
                     DB::table($table)->where('caregiver_user_id', $userId)->delete();
                 }
+
+                // Owned tickets cascade to their transcripts, activities and AI
+                // support drafts. Other users' tickets stay intact; their nullable
+                // counterparty/sender references clear when the user is deleted.
+                DB::table('support_tickets')->where('opener_user_id', $userId)->delete();
             }
 
             // FK enforcement stays enabled; any unrecognised dependency rolls
@@ -230,9 +235,11 @@ class AdminUserDeletionService
                 ->select('id')->where('caregiver_user_id', $userId));
         }
         $this->rejectIf($messages, 'This user has messages outside their caregiver conversations. Nothing was deleted.');
-        $this->rejectIf($this->matching('support_tickets', [
-            'family_account_id' => $accountIds, 'opener_user_id' => [$userId], 'counterparty_user_id' => [$userId],
-        ]), 'This user has support tickets that must be retained. Nothing was deleted.');
+        if (! $deletingCaregiver) {
+            $this->rejectIf($this->matching('support_tickets', [
+                'family_account_id' => $accountIds, 'opener_user_id' => [$userId], 'counterparty_user_id' => [$userId],
+            ]), 'This user has support tickets that must be retained. Nothing was deleted.');
+        }
 
         $this->rejectIf($this->matching('care_request_recipients', $profiles + $versions)
             ->whereNotIn('care_request_id', $requestIds), 'A care profile is used by another request. Nothing was deleted.');
