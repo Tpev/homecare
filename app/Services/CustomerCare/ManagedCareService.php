@@ -118,12 +118,12 @@ class ManagedCareService
         });
     }
 
-    public function hire(User $actor, CareRequest $request, int $caregiverId, string $reason, string $fundingSource = 'prepaid'): void
+    public function hire(User $actor, CareRequest $request, int $caregiverId, string $reason, string $fundingSource = 'prepaid', ?string $confirmedScheduleToken = null): void
     {
         CustomerCareAccess::authorize($actor);
         $this->reason($reason);
         $this->require(in_array($fundingSource, ['prepaid', 'card'], true), 'Choose care hours or the family’s saved card.');
-        DB::transaction(function () use ($actor, $request, $caregiverId, $reason, $fundingSource): void {
+        DB::transaction(function () use ($actor, $request, $caregiverId, $reason, $fundingSource, $confirmedScheduleToken): void {
             $request = $this->locked($actor, $request);
             $this->require($request->status === 'open' && $request->isAcceptingApplications(), 'This request is not open for hiring.');
             $caregiver = User::where('role', 'caregiver')->whereNull('access_revoked_at')->findOrFail($caregiverId);
@@ -140,7 +140,7 @@ class ManagedCareService
                 'cover_note' => 'Placement coordinated by the LoLo Care team.',
             ]);
             // Existing withdrawn/rejected offers must not be silently revived.
-            $result = app(CareRequestHiringService::class)->hire($family, $application, $wallet, $actor);
+            $result = app(CareRequestHiringService::class)->hire($family, $application, $wallet, $actor, $confirmedScheduleToken);
             $booking = $result['booking'];
             if ($wallet) {
                 $funding = $booking ? app(PrepaidBookingFundingService::class)->prepare($booking) : null;

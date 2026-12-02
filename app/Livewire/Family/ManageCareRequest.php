@@ -64,6 +64,9 @@ class ManageCareRequest extends Component
     #[\Livewire\Attributes\Locked]
     public ?int $reviewedOfferVersion = null;
 
+    #[Locked]
+    public ?string $reviewedScheduleToken = null;
+
     public bool $reviewingCompletion = false;
 
     #[Url(as: 'view', history: true)]
@@ -166,6 +169,11 @@ class ManageCareRequest extends Component
         return false;
     }
 
+    protected function hireScheduleReview(CareRequestApplication $application): ?array
+    {
+        return null;
+    }
+
     protected function invitationActor(): ?User
     {
         return null;
@@ -259,7 +267,7 @@ class ManageCareRequest extends Component
         if ($resumeApplicationId > 0 && $this->requestItem->status === CareRequest::STATUS_OPEN
             && $this->requestItem->applications->contains('id', $resumeApplicationId)) {
             $this->activeTab = 'applicants';
-            $this->reviewingApplicationId = $resumeApplicationId;
+            $this->reviewHire($resumeApplicationId);
         }
         $this->initializeCareHoursChoice();
     }
@@ -402,6 +410,7 @@ class ManageCareRequest extends Component
         }
         $this->reviewingApplicationId = $applicationId;
         $this->reviewedOfferVersion = $application->offer_version;
+        $this->reviewedScheduleToken = $this->hireScheduleReview($application)['token'] ?? null;
         $this->reviewingCompletion = false;
         $this->initializeCareHoursChoice($application);
         $this->dispatch('care-decision-opened');
@@ -418,6 +427,8 @@ class ManageCareRequest extends Component
     public function closeDecisionReview(): void
     {
         $this->reviewingApplicationId = null;
+        $this->reviewedOfferVersion = null;
+        $this->reviewedScheduleToken = null;
         $this->reviewingCompletion = false;
         $this->dispatch('care-decision-closed');
     }
@@ -432,6 +443,11 @@ class ManageCareRequest extends Component
         try {
             $this->hire($this->reviewingApplicationId);
         } catch (\Illuminate\Validation\ValidationException $exception) {
+            if ($this->isStaffWorkspace() && isset($exception->errors()['hireScheduleConfirmation'])) {
+                $this->reviewHire($this->reviewingApplicationId);
+
+                return;
+            }
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'hire' => collect($exception->errors())->flatten()->all(),
             ]);
@@ -518,7 +534,7 @@ class ManageCareRequest extends Component
         if ($this->requestItem->request_type === CareRequest::TYPE_RECURRING) {
             try {
                 $plan = app(\App\Services\RegularCare\CarePlanService::class)
-                    ->activateFromRecurringRequest($this->requestItem, $application, $this->familyContextUser(), $selectedCareHourAccount, $this->isStaffWorkspace() ? auth()->user() : null);
+                    ->activateFromRecurringRequest($this->requestItem, $application, $this->familyContextUser(), $selectedCareHourAccount, $this->isStaffWorkspace() ? auth()->user() : null, $this->isStaffWorkspace() ? $this->reviewedScheduleToken : null);
             } catch (PaymentException $e) {
                 $this->refreshRequestItem(preferLifecyclePrimary: true);
                 $this->addError('hire', $e->userMessage);
@@ -2281,14 +2297,16 @@ class ManageCareRequest extends Component
         $hireDecisionStart = null;
         $hireDecisionEnd = null;
         $hireDecisionQuote = null;
+        $hireScheduleReview = $decisionApplication ? $this->hireScheduleReview($decisionApplication) : null;
+        $hireDecisionOffer = $hireScheduleReview['offer'] ?? $decisionApplication?->offered_schedule;
         if ($decisionApplication) {
             $range = $this->requestItem->request_type === CareRequest::TYPE_RECURRING && ! $this->requestItem->booking
                 ? $this->firstRecurringHireVisit()
                 : [$this->requestItem->booking?->scheduled_start_at ?: $this->deriveScheduledStartAt(), $this->requestItem->booking?->scheduled_end_at ?: $this->deriveScheduledEndAt()];
             if ($range !== null) {
                 [$hireDecisionStart, $hireDecisionEnd] = $range;
-                if ($decisionApplication->offered_schedule) {
-                    $offered = $decisionApplication->offered_schedule;
+                if ($hireDecisionOffer) {
+                    $offered = $hireDecisionOffer;
                     $date = Carbon::parse($offered['starts_on'], $offered['timezone']);
                     $slot = WeeklySchedule::forDay($offered['slots'], $date->dayOfWeek);
                     if ($slot) {
@@ -2314,6 +2332,8 @@ class ManageCareRequest extends Component
             'savedDiscoveryLimitReached' => $savedDiscoveryLimitReached,
             'invitationCards' => $invitationCards,
             'hireDecisionQuote' => $hireDecisionQuote,
+            'hireDecisionOffer' => $hireDecisionOffer,
+            'hireScheduleChanged' => (bool) ($hireScheduleReview['changed'] ?? false),
             'hireDecisionStart' => $hireDecisionStart,
             'hireDecisionEnd' => $hireDecisionEnd,
             'lifecycleStage' => $lifecycleStage,

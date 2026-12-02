@@ -31,7 +31,7 @@ class CareRequestHiringService
     ) {}
 
     /** @return array{kind:string,request:CareRequest,application:CareRequestApplication,booking:?CareBooking,payment:?CareBookingPayment,care_plan_id:?int} */
-    public function hire(User $family, CareRequestApplication $application, ?\App\Models\CareHourAccount $careHourAccount = null, ?User $staffActor = null): array
+    public function hire(User $family, CareRequestApplication $application, ?\App\Models\CareHourAccount $careHourAccount = null, ?User $staffActor = null, ?string $confirmedScheduleToken = null): array
     {
         $application->loadMissing(['careRequest.recipient', 'careRequest.tasks', 'caregiver:id,email,name']);
         $request = $application->careRequest;
@@ -51,7 +51,7 @@ class CareRequestHiringService
         }
 
         if ($request->request_type === CareRequest::TYPE_RECURRING) {
-            $plan = $this->plans->activateFromRecurringRequest($request, $application, $family, $careHourAccount, $staffActor);
+            $plan = $this->plans->activateFromRecurringRequest($request, $application, $family, $careHourAccount, $staffActor, $confirmedScheduleToken);
             $request = $request->fresh(['booking.payment']);
             FunnelTracker::track('regular_care_marketplace_hired', $family, $plan, [
                 'care_request_id' => $request->id,

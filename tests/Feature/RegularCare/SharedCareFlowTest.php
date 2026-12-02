@@ -79,6 +79,64 @@ class SharedCareFlowTest extends TestCase
         return app(CarePlanService::class)->activateFromRecurringRequest($this->request->fresh(), $this->apply($caregiver, $days), $this->family);
     }
 
+    public function test_hiring_accepts_unchanged_offer_after_json_object_keys_are_reordered(): void
+    {
+        $application = $this->apply($this->alice, [1, 3]);
+        $offer = $application->offered_schedule;
+        // MySQL's native JSON storage can return object keys in a different order.
+        $offer['slots'] = array_map(fn ($slot) => [
+            'day' => $slot['day'], 'end_time' => $slot['end_time'], 'start_time' => $slot['start_time'],
+        ], $offer['slots']);
+        $application->update(['offered_schedule' => $offer]);
+        $this->assertNotSame(app(SharedCareService::class)->offer($this->request, [1, 3])['slots'], $application->fresh()->offered_schedule['slots']);
+
+        $plan = app(CarePlanService::class)->activateFromRecurringRequest($this->request, $application->fresh(), $this->family);
+
+        $this->assertSame([1, 3], $plan->schedule_days);
+        $this->assertSame('hired', $application->fresh()->status);
+        $this->assertSame('2026-09-21 08:00', $plan->nextBooking->scheduled_start_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-09-21 14:00', $plan->nextBooking->scheduled_end_at->format('Y-m-d H:i'));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('changedStoredOffers')]
+    public function test_hiring_still_rejects_changed_stored_offer(string $change, string $message): void
+    {
+        $application = $this->apply($this->alice, [1, 3]);
+        $offer = $application->offered_schedule;
+        if ($change === 'hours') {
+            $offer['slots'][0]['end_time'] = '13:00';
+        } elseif ($change === 'day') {
+            $offer['slots'][0]['day'] = 2;
+        } elseif ($change === 'missing_day') {
+            array_pop($offer['slots']);
+        } elseif ($change === 'type') {
+            $offer['slots'][0]['day'] = '1';
+        } else {
+            $offer['starts_on'] = '2026-09-23';
+        }
+        $application->update(['offered_schedule' => $offer]);
+        try {
+            app(CarePlanService::class)->activateFromRecurringRequest($this->request, $application->fresh(), $this->family);
+            $this->fail('A changed offer must still block hiring.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString($message, $exception->getMessage());
+        }
+        $this->assertSame('applied', $application->fresh()->status);
+        $this->assertSame(0, CarePlan::count());
+        $this->assertSame(0, CareBooking::count());
+    }
+
+    public static function changedStoredOffers(): array
+    {
+        return [
+            'different hours' => ['hours', 'Some offered days are no longer available'],
+            'different day' => ['day', 'Some offered days are no longer available'],
+            'missing day' => ['missing_day', 'Some offered days are no longer available'],
+            'different value type' => ['type', 'Some offered days are no longer available'],
+            'different first date' => ['starts_on', 'The first available date changed'],
+        ];
+    }
+
     public function test_two_partial_hires_preserve_separate_visits_and_complete_recruitment(): void
     {
         $alice = $this->hire($this->alice, [1, 3, 5]);

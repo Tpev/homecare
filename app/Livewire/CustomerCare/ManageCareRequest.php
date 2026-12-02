@@ -54,6 +54,20 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
         return true;
     }
 
+    protected function hireScheduleReview(CareRequestApplication $application): ?array
+    {
+        if (! $this->requestItem->isRecurring() || $this->requestItem->is_system_generated
+            || ($application->selected_days === null && ! $this->requestItem->care_arrangement_id)) {
+            return null;
+        }
+        try {
+            return app(\App\Services\RegularCare\SharedCareService::class)->staffHireReview($this->requestItem, $application);
+        } catch (ValidationException) {
+            // An exhausted or unavailable schedule still needs correction before hiring.
+            return null;
+        }
+    }
+
     protected function invitationActor(): ?User
     {
         $this->authorizeWorkspace();
@@ -114,6 +128,12 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
         $application = $this->findOwnedApplication($applicationId);
         if ($this->reviewingApplicationId !== $applicationId || $this->reviewedOfferVersion !== $application->offer_version) {
             throw ValidationException::withMessages(['hire' => 'Review the caregiver’s latest offer before confirming.']);
+        }
+        $scheduleReview = $this->hireScheduleReview($application);
+        if ($scheduleReview && $this->reviewedScheduleToken !== $scheduleReview['token']) {
+            $this->reviewHire($applicationId);
+
+            return;
         }
         $fundingSource = $this->careHourAccountId === null ? 'card' : 'prepaid';
         parent::hire($applicationId);

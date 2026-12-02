@@ -60,6 +60,7 @@ config([
     'services.twilio.bypass' => true,
     'services.slack.ops.enabled' => false,
     'marketplace.ops_alert_recipients' => [],
+    'marketplace.caregiver_prelaunch_mode' => false,
 ]);
 
 // All outbound notifications and Laravel HTTP calls stay in this process.
@@ -102,6 +103,20 @@ foreach (['admin', 'customer_success'] as $role) {
         CareBooking::create(['care_request_id' => $request->id, 'care_request_application_id' => $application->id,
             'family_user_id' => $family->id, 'family_account_id' => $request->family_account_id, 'caregiver_user_id' => $caregiver->id,
             'status' => 'scheduled', 'scheduled_start_at' => $request->requested_start_at, 'scheduled_end_at' => $request->requested_end_at]);
+
+        $scheduleCaregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Jordan Updated Schedule']);
+        App\Models\CaregiverProfile::create(['user_id' => $scheduleCaregiver->id, 'status' => 'active', 'platform_hourly_rate' => 28,
+            'screening_initial_approved_at' => now()]);
+        $changed = $request->replicate()->unsetRelations();
+        $changed->forceFill(['title' => 'Changed schedule '.$role.' '.$device, 'request_type' => 'recurring', 'status' => 'open',
+            'requested_start_at' => null, 'requested_end_at' => null, 'recurring_days' => [1, 3],
+            'recurring_start_time' => '08:00', 'recurring_end_time' => '10:00', 'recurring_starts_on' => now()->toDateString()])->save();
+        $changed->recipient()->create(['full_name' => 'Schedule Family', 'relationship_to_family' => 'Parent']);
+        $changed->tasks()->sync($request->tasks->modelKeys());
+        $shared = app(App\Services\RegularCare\SharedCareService::class);
+        $changed->applications()->create(['caregiver_user_id' => $scheduleCaregiver->id, 'status' => 'shortlisted', 'proposed_rate' => 28,
+            'selected_days' => [1, 3], 'offered_schedule' => $shared->offer($changed, [1, 3]), 'schedule_fingerprint' => $shared->fingerprint($changed)]);
+        $changed->update(['recurring_start_time' => '17:00', 'recurring_end_time' => '19:00']);
     }
 }
 fwrite(STDOUT, "Customer care actions synthetic fixtures ready; external services are disabled.\n");

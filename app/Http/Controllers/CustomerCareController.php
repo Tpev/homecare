@@ -190,6 +190,12 @@ class CustomerCareController extends Controller
             } else {
                 abort_unless($careRequest->staff_managed, 403);
                 abort_if($careRequest->staff_archived_at && ! in_array($action, ['restore', 'archive'], true), 409);
+                if ($action === 'hire' && $careRequest->isRecurring()) {
+                    $application = $careRequest->applications()->where('caregiver_user_id', $http->integer('caregiver_id'))->first();
+                    if ($application && ($application->selected_days !== null || $careRequest->care_arrangement_id)) {
+                        return redirect()->route('customer-care.show', ['careRequest' => $careRequest, 'review_hire' => $application->id]);
+                    }
+                }
                 match ($action) {
                     'archive' => $care->archive($actor, $careRequest, $reason),
                     'restore' => $care->restore($actor, $careRequest),

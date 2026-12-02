@@ -339,7 +339,8 @@ class CarePlanService
         CareRequestApplication $application,
         User $family,
         ?\App\Models\CareHourAccount $careHourAccount = null,
-        ?User $staffActor = null
+        ?User $staffActor = null,
+        ?string $confirmedScheduleToken = null
     ): CarePlan {
         if ($staffActor) {
             \App\Services\CustomerCare\CustomerCareAccess::authorize($staffActor);
@@ -350,7 +351,7 @@ class CarePlanService
                 throw ValidationException::withMessages(['careHourAccountId' => 'Shared care uses its existing payment flow.']);
             }
 
-            return app(SharedCareService::class)->hire($source, $application, $family, $staffActor);
+            return app(SharedCareService::class)->hire($source, $application, $family, $staffActor, $confirmedScheduleToken);
         }
         if (! app(FamilyAccountContext::class)->canAccessRecord($family, $source) || ! $source->isRecurring()) {
             throw ValidationException::withMessages([

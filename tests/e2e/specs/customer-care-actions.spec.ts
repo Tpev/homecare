@@ -1,6 +1,41 @@
 import { expect, test } from '@playwright/test';
 
 for (const role of ['admin', 'customer_success']) {
+    test(`${role} confirms a changed schedule from an informational hire review`, async ({ page }, testInfo) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.context().route('**/*', route => {
+            const url = new URL(route.request().url());
+            return url.hostname === '127.0.0.1' || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
+        });
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill(`${role}@example.test`);
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto('/admin/customer-care?search=Changed%20schedule');
+        await page.getByRole('link').filter({ hasText: `Changed schedule ${role} ${testInfo.project.name}` }).click();
+        await page.waitForFunction(() => (window as any).Livewire?.all().some((component: any) => component.name === 'customer-care.manage-care-request'));
+        expect(errors).toEqual([]);
+        await page.getByRole('button', { name: /Review applicants/ }).first().click();
+        await expect(page.getByTestId('hire-caregiver').first()).toBeVisible();
+        await page.getByTestId('hire-caregiver').first().click();
+        const review = page.locator('#care-decision-review');
+        await expect(review.getByTestId('hire-schedule-changed')).toBeVisible();
+        await expect(review).toContainText('This request has changed since they applied.');
+        await expect(review).toContainText('by text or phone');
+        await expect(review).toContainText('5:00 PM');
+        await expect(review).toContainText('7:00 PM');
+        await expect(review.getByRole('alert')).toHaveCount(0);
+        await expect(review.getByRole('button', { name: 'Confirm hire', exact: true })).toBeEnabled();
+        await review.screenshot({ path: testInfo.outputPath('changed-schedule-review.png') });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        await review.getByRole('button', { name: 'Confirm hire', exact: true }).click();
+        await expect(page).toHaveURL(/panel=visits/);
+        await expect(page.getByText('Visit #', { exact: false }).first()).toBeVisible();
+        expect(errors).toEqual([]);
+    });
+
     test(`${role} sets caregiver pay while creating one-time and recurring requests`, async ({ page }, testInfo) => {
         test.setTimeout(180_000);
         const errors: string[] = [];

@@ -22,6 +22,32 @@ use Illuminate\Validation\ValidationException;
 
 class SharedCareService
 {
+    public const SCHEDULE_CONFIRMATION_MESSAGE = 'This request has changed since they applied. Confirm the current dates and times with the caregiver by text or phone before clicking Confirm hire.';
+
+    /** The current schedule that an authorized staff member can review and confirm. */
+    public function staffHireReview(CareRequest $request, CareRequestApplication $application): array
+    {
+        $request->refresh();
+        $availableDays = WeeklySchedule::days($this->availableSlots($request));
+        $selectedDays = array_values(array_intersect($availableDays, $application->selected_days ?? $availableDays));
+        // A request moved to different weekdays needs a fresh offer for those days.
+        if ($selectedDays === []) {
+            $selectedDays = $availableDays;
+        }
+        $offer = $this->offer($request, $selectedDays);
+        $fingerprint = $this->fingerprint($request);
+        $changed = ($application->schedule_fingerprint && ! hash_equals($fingerprint, $application->schedule_fingerprint))
+            || ($application->selected_days !== null && array_diff($application->selected_days, $selectedDays) !== [])
+            || ($application->offered_schedule && \Illuminate\Support\Arr::sortRecursive($application->offered_schedule) !== \Illuminate\Support\Arr::sortRecursive($offer));
+
+        return [
+            'offer' => $offer,
+            'selected_days' => $selectedDays,
+            'changed' => (bool) $changed,
+            'token' => hash('sha256', json_encode([$request->id, $application->id, $application->offer_version, $fingerprint, $selectedDays, $offer], JSON_THROW_ON_ERROR)),
+        ];
+    }
+
     public function fingerprint(CareRequest $request): string
     {
         return hash('sha256', json_encode([$request->recurringScheduleSlots(), $request->recurring_starts_on?->toDateString(), $request->recurring_ends_on?->toDateString()]));
@@ -78,9 +104,9 @@ class SharedCareService
         return ['slots' => $slots, 'starts_on' => $start->toDateString(), 'ends_on' => $request->recurring_ends_on?->toDateString(), 'timezone' => $timezone];
     }
 
-    public function hire(CareRequest $request, CareRequestApplication $application, User $family, ?User $staffActor = null): CarePlan
+    public function hire(CareRequest $request, CareRequestApplication $application, User $family, ?User $staffActor = null, ?string $confirmedScheduleToken = null): CarePlan
     {
-        return DB::transaction(function () use ($request, $application, $family, $staffActor) {
+        return DB::transaction(function () use ($request, $application, $family, $staffActor, $confirmedScheduleToken) {
             app(\App\Services\Screening\CaregiverWorkEligibility::class)->assertUserCanStartNewWork((int) $application->caregiver_user_id);
             $source = CareRequest::lockForUpdate()->findOrFail($request->id);
             if ($staffActor) {
@@ -101,13 +127,34 @@ class SharedCareService
             $this->ensure($source->status === CareRequest::STATUS_OPEN && in_array($applicant->status, ['applied', 'shortlisted']), 'This application is no longer available to hire.');
             $this->ensure($application->offer_version === $applicant->offer_version, 'The caregiver changed their application. Review it again before hiring.');
             $this->ensure($applicant->caregiver?->caregiverProfile?->status === 'active', 'This caregiver is no longer available for new care.');
-            $this->ensure(! $applicant->schedule_fingerprint || hash_equals($this->fingerprint($source), $applicant->schedule_fingerprint), 'The requested schedule changed. Ask the caregiver to update their application.');
-            $offer = $this->offer($source, $applicant->selected_days ?? WeeklySchedule::days($source->recurringScheduleSlots()));
-            if ($applicant->offered_schedule) {
-                $this->ensure($offer['slots'] === $applicant->offered_schedule['slots'], 'Some offered days are no longer available. Ask the caregiver to update their application.');
-                $this->ensure($offer['starts_on'] === $applicant->offered_schedule['starts_on'], 'The first available date changed. Ask the caregiver to update their application.');
+            $staffReview = $staffActor ? $this->staffHireReview($source, $applicant) : null;
+            if ($staffReview) {
+                if ($staffReview['changed'] || $confirmedScheduleToken !== null) {
+                    $this->ensure($confirmedScheduleToken !== null && hash_equals($staffReview['token'], $confirmedScheduleToken), self::SCHEDULE_CONFIRMATION_MESSAGE, 'hireScheduleConfirmation');
+                }
+                $offer = $staffReview['offer'];
+            } else {
+                $this->ensure(! $applicant->schedule_fingerprint || hash_equals($this->fingerprint($source), $applicant->schedule_fingerprint), 'The requested schedule changed. Ask the caregiver to update their application.');
+                $offer = $this->offer($source, $applicant->selected_days ?? WeeklySchedule::days($source->recurringScheduleSlots()));
+                if ($applicant->offered_schedule) {
+                    // JSON object key order can change in storage; keep values and their types strict.
+                    $this->ensure(\Illuminate\Support\Arr::sortRecursive($offer['slots']) === \Illuminate\Support\Arr::sortRecursive($applicant->offered_schedule['slots']), 'Some offered days are no longer available. Ask the caregiver to update their application.');
+                    $this->ensure($offer['starts_on'] === $applicant->offered_schedule['starts_on'], 'The first available date changed. Ask the caregiver to update their application.');
+                }
             }
             $this->assertScheduleAvailable((int) $applicant->caregiver_user_id, $source->recipient?->care_recipient_profile_id, $offer['slots'], $offer['starts_on'], $offer['ends_on'], $offer['timezone'], arrangementId: $source->care_arrangement_id);
+            if ($staffReview && $staffReview['changed']) {
+                $before = $applicant->only(['selected_days', 'offered_schedule', 'schedule_fingerprint', 'offer_version']);
+                $applicant->forceFill([
+                    'selected_days' => $staffReview['selected_days'], 'offered_schedule' => $offer,
+                    'schedule_fingerprint' => $this->fingerprint($source), 'offer_version' => $applicant->offer_version + 1,
+                ])->save();
+                app(\App\Services\CustomerCare\ManagedCareService::class)->audit($staffActor, $source, 'application_schedule_confirmed',
+                    'Staff confirmed the current request schedule before hiring.', [
+                        'application_id' => $applicant->id, 'caregiver_user_id' => $applicant->caregiver_user_id,
+                        'before' => $before, 'after' => $applicant->only(['selected_days', 'offered_schedule', 'schedule_fingerprint', 'offer_version']),
+                    ]);
+            }
             $arrangement = CareArrangement::firstOrCreate(['source_care_request_id' => $source->id], [
                 'family_account_id' => $source->family_account_id, 'family_user_id' => $source->family_user_id,
                 'title' => $source->title, 'schedule_slots' => $source->recurringScheduleSlots(),

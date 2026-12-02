@@ -14,13 +14,23 @@
                 <h2 id="decision-title">Care with {{ $decisionApplication?->caregiver?->name }}</h2>
                 <p>One last look at the care, schedule, and price for {{ $recordRecipientName }}.</p>
             </div>
+            @if($staffWorkspace && $hireScheduleChanged)
+                <div class="hc-recruit-notice" role="status" data-testid="hire-schedule-changed">
+                    <strong>Confirm the updated schedule</strong>
+                    <p>{{ \App\Services\RegularCare\SharedCareService::SCHEDULE_CONFIRMATION_MESSAGE }}</p>
+                    <p>Confirm hire uses the schedule and first visit shown below.</p>
+                </div>
+            @endif
             <div class="hc-hire-grid">
                 <div class="hc-hire-terms">
                     <dl>
                         <div><dt>Care</dt><dd>{{ $plainRequestType }} for {{ $recordRecipientName }}</dd></div>
-                        <div><dt>Schedule</dt><dd>{{ $decisionApplication?->offered_schedule ? \App\Support\WeeklySchedule::label($decisionApplication->offered_schedule['slots']) : $recruitmentSchedule }}</dd></div>
+                        <div><dt>Schedule</dt><dd>{{ $hireDecisionOffer ? \App\Support\WeeklySchedule::label($hireDecisionOffer['slots']) : $recruitmentSchedule }}</dd></div>
                         @if ($requestItem->request_type === 'recurring' && $hireDecisionStart && $hireDecisionEnd)
                             <div><dt>First visit</dt><dd>{{ $hireDecisionStart->format('D, M j, Y, g:i A') }}–{{ $hireDecisionEnd->format($hireDecisionStart->isSameDay($hireDecisionEnd) ? 'g:i A T' : 'D, M j, g:i A T') }}</dd></div>
+                        @endif
+                        @if ($staffWorkspace && $hireDecisionOffer)
+                            <div><dt>Schedule end</dt><dd>{{ $hireDecisionOffer['ends_on'] ? \Illuminate\Support\Carbon::parse($hireDecisionOffer['ends_on'])->format('M j, Y') : 'No end date' }}</dd></div>
                         @endif
                         <div><dt>Location</dt><dd>{{ $serviceAddress }}</dd></div>
                     </dl>
@@ -66,7 +76,7 @@
                         <label class="flex items-center gap-2 text-sm"><input type="radio" name="care-hour-funding" wire:click="$set('careHourAccountId', null)" value="card" @checked($careHourAccountId === null)>Usual card payment</label>
                     @error('careHourAccountId')<p class="text-sm text-rose-800" role="alert">{{ $message }}</p>@enderror</fieldset>
                 @endif
-                <p>Confirming selects this caregiver, saves the care agreement and {{ $careHourAccountId ? 'reserves care hours' : 'prepares card authorization' }}. {{ $decisionApplication?->selected_days !== null ? 'Only their selected days will be assigned. Your request stays open for the remaining days; other applications stay available.' : 'Other open applications will be marked not selected.' }} {{ $requestItem->request_type === 'recurring' ? 'Your care schedule will show booked visits, missing care and any payment action needed.' : 'Your visit will show any payment action needed.' }}</p>
+                <p>Confirming selects this caregiver, saves the care agreement and {{ $careHourAccountId ? 'reserves care hours' : 'prepares card authorization' }}. {{ $decisionApplication?->selected_days !== null ? ($staffWorkspace ? 'Only the days shown above will be assigned.' : 'Only their selected days will be assigned.').' Your request stays open for the remaining days; other applications stay available.' : 'Other open applications will be marked not selected.' }} {{ $requestItem->request_type === 'recurring' ? 'Your care schedule will show booked visits, missing care and any payment action needed.' : 'Your visit will show any payment action needed.' }}</p>
                 @if(! $hirePayment['ready'] && $decisionApplication)
                     <x-care-workspace-payment-prompt :staff-workspace="$staffWorkspace" :care-request="$requestItem" :application="$decisionApplication" :unavailable="$hirePayment['unavailable']" id="hire-review-payment" />
                 @endif
