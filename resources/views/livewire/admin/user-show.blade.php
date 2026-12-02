@@ -7,14 +7,31 @@
         <x-alert color="red">{{ $message }}</x-alert>
     @enderror
 
+    @error('delete')
+        <x-alert color="red">{{ $message }}</x-alert>
+    @enderror
+
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-xl font-semibold">User Profile Review</h1>
             <p class="mt-1 text-sm text-slate-600">Full account context, activity, and moderation details in one place.</p>
         </div>
-        <a href="{{ route('admin.users.index') }}" wire:navigate>
-            <x-button color="slate" light class="w-full justify-center sm:w-auto" sm>Back to users</x-button>
-        </a>
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <a href="{{ route('admin.users.index') }}" wire:navigate>
+                <x-button color="slate" light class="w-full justify-center sm:w-auto" sm>Back to users</x-button>
+            </a>
+            @if(auth()->user()?->isAdministrator() && $user->role === 'caregiver' && $user->access_revoked_at === null)
+                <x-button
+                    color="red"
+                    light
+                    sm
+                    class="w-full justify-center sm:w-auto"
+                    wire:click="deleteCaregiver"
+                    wire:confirm="Permanently delete the caregiver account for {{ $user->email }}? Their login, profile, and uploaded files will be removed. Accounts with linked care or support history cannot be deleted. This cannot be undone."
+                    loading="deleteCaregiver"
+                >Delete caregiver account</x-button>
+            @endif
+        </div>
     </div>
 
     <x-card>

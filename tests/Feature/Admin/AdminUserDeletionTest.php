@@ -263,7 +263,7 @@ class AdminUserDeletionTest extends TestCase
 
     public function test_staff_cannot_be_deleted_by_an_administrator(): void
     {
-        foreach (['admin', 'sales', 'sdr'] as $role) {
+        foreach (['admin', 'sales', 'sdr', 'customer_success'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->deleteAsAdmin($user)->assertHasErrors('delete')->assertSee('Staff users cannot be deleted');
             $this->assertDatabaseHas('users', ['id' => $user->id]);
@@ -287,7 +287,7 @@ class AdminUserDeletionTest extends TestCase
                 'care_for' => 'family', 'recipient_name' => 'Test recipient', 'relationship' => 'Parent',
                 'address_line1' => '123 Oak Street', 'address_line2' => '', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601',
                 'care_notes' => 'Enjoys the garden.', 'care_preferences' => 'A gentle pace.',
-                'welcome_visit' => 'yes', 'visit_date' => now()->addDays(3)->toDateString(), 'visit_time' => 'morning', 'phone' => '(984) 400-4008',
+                'welcome_visit' => 'yes', 'visit_date' => now()->addDays(3)->toDateString(), 'visit_time' => 'morning', 'phone' => sprintf('984400%04d', $user->id),
             ];
             for ($step = 1; $step <= 4; $step++) {
                 $record = $service->saveStep($user, $answers, $step, $record->revision);

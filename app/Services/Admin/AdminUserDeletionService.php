@@ -2,10 +2,15 @@
 
 namespace App\Services\Admin;
 
+use App\Jobs\DeleteCaregiverAccountFiles;
+use App\Models\CaregiverProfile;
+use App\Models\CaregiverProfileVersion;
 use App\Models\User;
+use App\Services\Images\CaregiverProfilePhotoVariants;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AdminUserDeletionService
 {
@@ -18,9 +23,11 @@ class AdminUserDeletionService
             if ($user->is($admin)) {
                 $this->blocked('You cannot delete your own admin account.');
             }
-            if ($user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'offboarded'], true)) {
+            if ($user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'customer_success', 'offboarded'], true)) {
                 $this->blocked('Staff users cannot be deleted from this screen.');
             }
+
+            $caregiverFiles = $this->caregiverFiles($userId);
 
             // Lock parents before inspecting children so new dependent records
             // cannot race the eligibility checks.
@@ -53,8 +60,71 @@ class AdminUserDeletionService
             DB::table('family_accounts')->whereIn('id', $accountIds)->delete();
             DB::table('sessions')->where('user_id', $userId)->delete();
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            $user->notifications()->delete();
             $user->delete();
+
+            if ($caregiverFiles !== []) {
+                // Files cannot be restored by a database rollback. Capture their
+                // paths before the profile cascades, then queue retryable cleanup
+                // only once the account deletion has actually committed.
+                DB::afterCommit(function () use ($caregiverFiles): void {
+                    try {
+                        DeleteCaregiverAccountFiles::dispatch($caregiverFiles);
+                    } catch (Throwable $exception) {
+                        // The account is already gone; a dispatch/storage failure
+                        // must not be presented as a rolled-back account deletion.
+                        report($exception);
+                    }
+                });
+            }
         }, 3);
+    }
+
+    /** @return array<string, array<int, string>> */
+    private function caregiverFiles(int $userId): array
+    {
+        $profile = CaregiverProfile::query()->where('user_id', $userId)->lockForUpdate()->first();
+        if (! $profile) {
+            return [];
+        }
+
+        $snapshots = CaregiverProfileVersion::query()->where('caregiver_profile_id', $profile->id)
+            ->orderBy('id')->lockForUpdate()->get()
+            ->map(fn (CaregiverProfileVersion $version): array => (array) data_get($version->snapshot, 'profile', []));
+        $snapshots->push($profile->getAttributes());
+
+        $public = [];
+        $variants = app(CaregiverProfilePhotoVariants::class);
+        foreach ($snapshots as $snapshot) {
+            foreach ([
+                'profile_photo_path' => 'caregiver-photos/',
+                'intro_video_path' => 'caregiver-intro-videos/',
+                'insurance_document_path' => 'caregiver-insurance/',
+            ] as $field => $prefix) {
+                $path = $snapshot[$field] ?? null;
+                if (! $this->isManagedPath($path, $prefix)) {
+                    continue;
+                }
+                $public[] = $path;
+                if ($field === 'profile_photo_path') {
+                    foreach ($variants->widths() as $width) {
+                        $public[] = $variants->pathFor($path, $width);
+                    }
+                }
+            }
+        }
+
+        $private = $profile->certifications()->orderBy('id')->lockForUpdate()->pluck('document_path')
+            ->filter(fn ($path): bool => $this->isManagedPath($path, 'caregiver-certifications/'))
+            ->unique()->values()->all();
+
+        return array_filter(['public' => array_values(array_unique($public)), 'local' => $private]);
+    }
+
+    private function isManagedPath(mixed $path, string $prefix): bool
+    {
+        return is_string($path) && str_starts_with($path, $prefix)
+            && ! str_contains($path, '\\') && ! in_array('..', explode('/', $path), true);
     }
 
     private function protectSharedAccounts(int $userId, array $accountIds): void

@@ -65,6 +65,7 @@ class UsersIndex extends Component
         }
 
         session()->flash('userDeleted', 'User account deleted.');
+        $this->resetPage();
     }
 
     public function loginAs(int $userId): void

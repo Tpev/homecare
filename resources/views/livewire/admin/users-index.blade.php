@@ -47,7 +47,7 @@
         <div class="mt-5 space-y-3 md:hidden">
             @forelse($users as $user)
                 @php
-                    $isProtectedStaff = $user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'offboarded'], true);
+                    $isProtectedStaff = $user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'customer_success', 'offboarded'], true);
                     $readiness = $reviewReadiness[$user->id] ?? null;
                     $statusClasses = match ($readiness['status'] ?? 'missing') {
                         'active' => 'text-emerald-700 bg-emerald-50 border-emerald-200',
@@ -98,7 +98,7 @@
                             <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">Protected account</div>
                         @else
                             <x-button color="amber" light class="w-full justify-center" wire:click="loginAs({{ $user->id }})" onclick="if (!confirm('Log in as this user now?')) return false;">Login as</x-button>
-                            <x-button color="red" light class="w-full justify-center" wire:click="deleteUser({{ $user->id }})" wire:confirm="Delete this user account and its unused setup data and requests? This action cannot be undone.">Delete</x-button>
+                            <x-button color="red" light class="w-full justify-center" wire:click="deleteUser({{ $user->id }})" wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? Accounts with linked care or support history cannot be deleted. This cannot be undone." loading="deleteUser({{ $user->id }})">Delete account</x-button>
                         @endif
                     </div>
                 </article>
@@ -124,7 +124,7 @@
                 <tbody class="divide-y divide-slate-200 bg-white">
                     @forelse($users as $user)
                         @php
-                            $isProtectedStaff = $user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'offboarded'], true);
+                            $isProtectedStaff = $user->access_revoked_at !== null || in_array($user->role, ['admin', 'sales', 'sdr', 'customer_success', 'offboarded'], true);
                         @endphp
                         <tr>
                             <td class="px-4 py-3">
@@ -190,9 +190,10 @@
                                             light
                                             sm
                                             wire:click="deleteUser({{ $user->id }})"
-                                            wire:confirm="Delete this user account and its unused setup data and requests? This action cannot be undone."
+                                            wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? Accounts with linked care or support history cannot be deleted. This cannot be undone."
+                                            loading="deleteUser({{ $user->id }})"
                                         >
-                                            Delete
+                                            Delete account
                                         </x-button>
                                     @endif
                                 </div>

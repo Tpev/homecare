@@ -7,9 +7,12 @@ use App\Models\CareRequest;
 use App\Models\FamilyAccount;
 use App\Models\FamilyAccountMember;
 use App\Models\User;
+use App\Services\Admin\AdminUserDeletionService;
 use App\Services\Caregiver\CaregiverCertificationReviewService;
 use App\Services\FamilyAccounts\FamilyAccountOwnershipService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -31,6 +34,30 @@ class UserShow extends Component
     {
         $this->user = $this->loadUser($user->id);
         $this->notificationEmail = (string) ($this->user->notification_email ?? '');
+    }
+
+    public function deleteCaregiver(): void
+    {
+        $admin = auth()->user();
+        abort_unless($admin?->isAdministrator(), 403);
+        abort_unless($this->user->fresh()?->role === 'caregiver', 403);
+        $this->resetErrorBag('delete');
+
+        try {
+            app(AdminUserDeletionService::class)->delete($admin, $this->user->id);
+        } catch (QueryException $exception) {
+            Log::warning('Admin user deletion rolled back.', [
+                'admin_user_id' => $admin->id,
+                'target_user_id' => $this->user->id,
+                'sql_state' => $exception->errorInfo[0] ?? (string) $exception->getCode(),
+            ]);
+            $this->addError('delete', 'Deletion could not be completed because linked records could not be removed. Nothing was deleted. Contact support with user ID '.$this->user->id.'.');
+
+            return;
+        }
+
+        session()->flash('userDeleted', 'Caregiver account deleted.');
+        $this->redirectRoute('admin.users.index', navigate: true);
     }
 
     public function saveNotificationEmail(): void
