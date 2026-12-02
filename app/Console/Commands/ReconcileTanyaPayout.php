@@ -15,6 +15,7 @@ class ReconcileTanyaPayout extends Command
 
     public function handle(TanyaPayoutReconciliation $service): int
     {
+        $phase = 'preview';
         try {
             $admin = User::findOrFail((int) $this->option('admin'));
             if ($this->option('apply') && $this->option('reconcile')) {
@@ -28,6 +29,7 @@ class ReconcileTanyaPayout extends Command
                 }
             }
             if ($this->option('reconcile')) {
+                $phase = 'reconcile';
                 $this->line(json_encode($service->recover($admin), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 
                 return self::SUCCESS;
@@ -44,13 +46,29 @@ class ReconcileTanyaPayout extends Command
 
                 return self::FAILURE;
             }
+            $phase = 'apply';
             $this->line(json_encode($service->apply($admin, $preview['expected_state']), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
 
             return self::SUCCESS;
         } catch (Throwable $error) {
             // Never print provider responses, config or a traceback containing credentials.
-            $this->error(get_class($error) === \RuntimeException::class
-                ? $error->getMessage() : 'Provider or database check failed. No blind retry: inspect the saved receipt and use --reconcile.');
+            if ($phase === 'preview') {
+                $this->error('Preview failed. This run made no payment attempt or reconciliation changes.');
+                if (get_class($error) === \RuntimeException::class) {
+                    $this->error($error->getMessage());
+                }
+                $safeIdentifier = static fn (?string $value): ?string => $value !== null
+                    && preg_match('/\A[A-Za-z0-9_]{1,120}\z/', $value) ? $value : null;
+                $providerError = $error instanceof \Stripe\Exception\ApiErrorException;
+                $this->line(json_encode(['exception' => get_class($error),
+                    'http_status' => $providerError ? $error->getHttpStatus() : null,
+                    'stripe_code' => $providerError ? $safeIdentifier($error->getStripeCode()) : null,
+                    'request_id' => $providerError ? $safeIdentifier($error->getRequestId()) : null,
+                ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+            } else {
+                $this->error(get_class($error) === \RuntimeException::class
+                    ? $error->getMessage() : 'Provider or database check failed. No blind retry: inspect the saved receipt and use --reconcile.');
+            }
 
             return self::FAILURE;
         }

@@ -30,8 +30,10 @@ class TanyaPayoutGateway
         if ($platform['id'] !== TanyaPayoutReconciliation::PLATFORM) {
             throw new RuntimeException('The configured Stripe platform is not Lolo Care.');
         }
-        $path = '/v2/core/accounts/'.TanyaPayoutReconciliation::DESTINATION
-            .'?include%5B%5D=defaults&include%5B%5D=configuration.recipient';
+        // API v2 repeats array keys (include=a&include=b); v1 bracket syntax
+        // is rejected as invalid_fields. Use the SDK's v2 encoder.
+        $path = '/v2/core/accounts/'.TanyaPayoutReconciliation::DESTINATION.'?'
+            .\Stripe\Util\Util::encodeParameters(['include' => ['defaults', 'configuration.recipient']], 'v2');
         $recipient = $client->rawRequest('get', $path, null, ['stripe_version' => '2026-09-30.preview'])->json;
         $balance = $client->balance->retrieve()->toArray();
         $transfers = [];

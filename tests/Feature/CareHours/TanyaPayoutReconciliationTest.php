@@ -315,8 +315,7 @@ class TanyaPayoutReconciliationTest extends TestCase
             };
             if (str_starts_with($path, '/v2/')) {
                 $this->assertContains('Stripe-Version: 2026-09-30.preview', $headers);
-                $this->assertStringContainsString('include%5B%5D=defaults', $url);
-                $this->assertStringContainsString('include%5B%5D=configuration.recipient', $url);
+                $this->assertSame('include=defaults&include=configuration.recipient', parse_url($url, PHP_URL_QUERY));
             }
             if ($path === '/v1/transfers') {
                 $this->assertSame(TanyaPayoutReconciliation::DESTINATION, $params['destination']);
@@ -339,6 +338,32 @@ class TanyaPayoutReconciliationTest extends TestCase
         $this->assertDatabaseCount('care_booking_corrections', 0);
         $this->artisan('care-hours:pay-tanya-189', ['--apply' => true])->expectsQuestion($question, 'PAY 189')->assertSuccessful();
         $this->assertSame(1, $this->sends);
+    }
+
+    public function test_failed_provider_preview_reports_safe_diagnostics_without_sending_or_directing_recovery(): void
+    {
+        config(['services.stripe.bypass' => false, 'services.stripe.secret' => 'sk_live_mock_for_http_test_only']);
+        $this->app->instance(TanyaPayoutGateway::class, new TanyaPayoutGateway);
+        $http = Mockery::mock(ClientInterface::class);
+        $http->shouldReceive('request')->once()->withArgs(fn ($method, $url) => $method === 'get' && str_ends_with($url, '/v1/account'))
+            ->andReturn([json_encode(['id' => TanyaPayoutReconciliation::PLATFORM, 'object' => 'account']), 200, []]);
+        $http->shouldReceive('request')->once()->withArgs(fn ($method, $url) => $method === 'get' && str_contains($url, '/v2/core/accounts/'))
+            ->andReturn([json_encode(['error' => ['type' => 'invalid_request_error', 'code' => 'invalid_fields',
+                'message' => 'Sensitive provider response must not be printed: sk_live_mock_for_http_test_only']]),
+                400, ['Request-Id' => 'req_safe_diagnostic']]);
+        ApiRequestor::setHttpClient($http);
+
+        $this->assertSame(1, \Illuminate\Support\Facades\Artisan::call('care-hours:pay-tanya-189', ['--apply' => true]));
+        $output = \Illuminate\Support\Facades\Artisan::output();
+        foreach (['Preview failed. This run made no payment attempt or reconciliation changes.',
+            '"http_status": 400', '"stripe_code": "invalid_fields"', '"request_id": "req_safe_diagnostic"'] as $expected) {
+            $this->assertStringContainsString($expected, $output);
+        }
+        foreach (['Sensitive provider response', 'sk_live_mock_for_http_test_only', '--reconcile'] as $forbidden) {
+            $this->assertStringNotContainsString($forbidden, $output);
+        }
+        $this->assertSame(0, $this->sends);
+        $this->assertDatabaseCount('care_booking_corrections', 0);
     }
 
     private function apply(): array
