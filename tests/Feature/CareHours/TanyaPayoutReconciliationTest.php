@@ -366,6 +366,141 @@ class TanyaPayoutReconciliationTest extends TestCase
         $this->assertDatabaseCount('care_booking_corrections', 0);
     }
 
+    public function test_manual_transfer_records_all_visits_once_without_sending_money(): void
+    {
+        $recorder = $this->manualRecorder();
+        $before = CareHourSettlement::orderBy('id')->get()->toArray();
+        $this->assertSame('verified_ready_to_record', $recorder->run()['status']);
+        $this->assertSame($before, CareHourSettlement::orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('care_booking_corrections', 0);
+        $this->assertDatabaseCount('caregiver_payout_items', 0);
+        // The scheduled reconciliation changes timestamps even when the money has not changed.
+        $this->travel(11)->minutes();
+        CareHourSettlement::query()->update(['updated_at' => now()]);
+        $this->history['available_usd_cents'] = 0; // Already paid: platform liquidity is irrelevant.
+        $originalOperation = CareHourPaymentOperation::find(1)->toArray();
+        $result = $recorder->run(true);
+        $this->assertSame('reconciled', $result['status']);
+        $this->assertSame(0, $result['money_sent_by_command']);
+        $this->assertSame(32400, CareHourSettlement::sum('paid_cents'));
+        $this->assertSame([465, 52, 0, 0], CareHourSettlement::orderBy('id')->pluck('amount_due_cents')->all());
+        $this->assertSame([129, 181, 180, 180], CareBooking::orderBy('id')->pluck('worked_minutes')->all());
+        $this->assertSame($originalOperation, CareHourPaymentOperation::find(1)->toArray());
+        $this->assertSame(['succeeded', 'cancelled', 'cancelled', 'cancelled'], CareHourPaymentOperation::orderBy('id')->pluck('status')->all());
+        $this->assertSame('resolved', SupportTicket::find(111)->status);
+        $this->assertSame('resolved', CareBooking::find(405)->dispute_status);
+        $this->assertSame('Missing pay', CareBooking::find(405)->dispute_reason);
+        $receipts = CareBookingCorrection::orderBy('care_booking_id')->get();
+        $allocations = $receipts->flatMap(fn ($r) => $r->provider_payload['allocations']);
+        $this->assertSame(32400, $allocations->sum('amount_cents'));
+        $this->assertSame(18900, $allocations->where('transfer_id', \TanyaManualTransferRecord::TRANSFER)->sum('amount_cents'));
+        $this->assertSame(45, $receipts[1]->preview['friday_extra_minute_cents_not_authorized']);
+        $this->mock(StripeClient::class); // Every ordinary payment or reversal call must fail this test.
+        foreach (CareHourSettlement::all() as $settlement) {
+            app(PrepaidBookingSettlementService::class)->settle($settlement->booking);
+            app(PrepaidBookingSettlementService::class)->reconcile($settlement);
+            app(PrepaidTransferPlanner::class)->pay($settlement);
+        }
+        $this->assertTrue(app(CareHourWebhookService::class)->handle('transfer.created', $this->history['transfers'][1], true));
+        app(CareHourWebhookService::class)->handle('transfer.created', $this->history['transfers'][2], true);
+        $this->travel(30)->days();
+        $this->assertSame('already_reconciled', $recorder->run(true)['status']);
+        $this->assertDatabaseCount('care_booking_corrections', 4);
+        $this->assertDatabaseCount('care_booking_events', 4);
+        $this->assertDatabaseCount('caregiver_payout_items', 4);
+        $this->assertSame(4, CareHourSettlement::where('status', 'paid')->count());
+        $this->assertSame('324.00', number_format(CaregiverPayoutItem::sum('amount'), 2));
+        $this->assertDatabaseCount('care_booking_payments', 0);
+        $this->assertDatabaseCount('support_ticket_messages', 0);
+        $this->assertSame(0, $this->sends);
+        Notification::assertNothingSent();
+    }
+
+    public function test_manual_recorder_reuses_existing_payout_items_and_shared_batch(): void
+    {
+        $recorder = $this->manualRecorder();
+        $payout = CaregiverPayout::create(['caregiver_user_id' => 414, 'period_start_on' => '2026-11-26', 'period_end_on' => '2026-11-29',
+            'scheduled_for' => now(), 'status' => 'processing', 'currency' => 'usd', 'gross_amount' => 301.5, 'net_amount' => 301.5]);
+        foreach (TanyaPayoutReconciliation::BOOKINGS as $i => $id) {
+            CaregiverPayoutItem::create(['caregiver_payout_id' => $payout->id, 'caregiver_user_id' => 414, 'care_booking_id' => $id,
+                'status' => 'scheduled', 'currency' => 'usd', 'gross_amount' => [58.05, 81.45, 81, 81][$i], 'amount' => [58.05, 81.45, 81, 81][$i],
+                'stripe_transfer_ids' => $i === 0 ? [array_keys(TanyaPayoutReconciliation::ORIGINAL)[1]] : [], 'included_at' => now()]);
+        }
+        $ids = CaregiverPayoutItem::pluck('id')->all();
+        $recorder->run(true);
+        $this->assertDatabaseCount('caregiver_payouts', 1);
+        $this->assertSame($ids, CaregiverPayoutItem::pluck('id')->all());
+        $this->assertSame('324.00', $payout->fresh()->net_amount);
+        $this->assertSame('paid', $payout->fresh()->status);
+        $this->assertSame(0, $this->sends);
+    }
+
+    public static function unsafeManualChanges(): array
+    {
+        return array_map(fn ($value) => [$value], ['amount', 'recipient', 'reversed', 'missing', 'extra_transfer', 'visit', 'operation']);
+    }
+
+    #[DataProvider('unsafeManualChanges')]
+    public function test_manual_recorder_rejects_mismatches_without_any_writes(string $change): void
+    {
+        $recorder = $this->manualRecorder();
+        match ($change) {
+            'amount' => $this->history['transfers'][2]['amount'] = 18899,
+            'recipient' => $this->history['transfers'][2]['destination'] = 'acct_wrong',
+            'reversed' => $this->history['transfers'][2]['amount_reversed'] = 1,
+            'missing' => array_pop($this->history['transfers']),
+            'extra_transfer' => $this->history['transfers'][] = $this->transfer('tr_unexpected', 18900),
+            'visit' => CareBooking::find(403)->update(['worked_minutes' => 240]),
+            'operation' => CareHourPaymentOperation::find(2)->update(['status' => 'requested']),
+        };
+        $before = CareHourSettlement::orderBy('id')->get()->toArray();
+        try {
+            $recorder->run(true);
+            $this->fail('Expected mismatch rejection');
+        } catch (RuntimeException) {
+        }
+        $this->assertSame($before, CareHourSettlement::orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('care_booking_corrections', 0);
+        $this->assertDatabaseCount('care_booking_events', 0);
+        $this->assertDatabaseCount('caregiver_payout_items', 0);
+        $this->assertSame('in_progress', SupportTicket::find(111)->status);
+        $this->assertSame(0, $this->sends);
+    }
+
+    public function test_manual_recorder_rolls_back_all_changes_if_a_later_record_fails(): void
+    {
+        $recorder = $this->manualRecorder();
+        $wrongPayout = CaregiverPayout::create(['caregiver_user_id' => 665, 'period_start_on' => '2026-11-29', 'period_end_on' => '2026-11-29',
+            'scheduled_for' => now(), 'status' => 'processing', 'currency' => 'usd']);
+        CaregiverPayoutItem::create(['caregiver_payout_id' => $wrongPayout->id, 'caregiver_user_id' => 414, 'care_booking_id' => 405,
+            'status' => 'scheduled', 'currency' => 'usd', 'gross_amount' => 81, 'amount' => 81, 'stripe_transfer_ids' => []]);
+        $before = CareHourSettlement::orderBy('id')->get()->toArray();
+        try {
+            $recorder->run(true);
+            $this->fail('Expected batch ownership rejection');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('Payout batch belongs to another caregiver', $error->getMessage());
+        }
+        $this->assertSame($before, CareHourSettlement::orderBy('id')->get()->toArray());
+        $this->assertDatabaseCount('care_booking_corrections', 0);
+        $this->assertDatabaseCount('care_booking_events', 0);
+        $this->assertDatabaseCount('caregiver_payouts', 1);
+        $this->assertDatabaseCount('caregiver_payout_items', 1);
+        $this->assertSame(['succeeded', 'unknown', 'unknown', 'unknown'], CareHourPaymentOperation::orderBy('id')->pluck('status')->all());
+        $this->assertSame(0, $this->sends);
+    }
+
+    private function manualRecorder(): \TanyaManualTransferRecord
+    {
+        if (! defined('TANYA_RECORD_LIBRARY_ONLY')) {
+            define('TANYA_RECORD_LIBRARY_ONLY', true);
+        }
+        require_once base_path('scripts/operations/record-tanya-manual-payment.php');
+        $this->history['transfers'][] = $this->transfer(\TanyaManualTransferRecord::TRANSFER, 18900);
+
+        return new \TanyaManualTransferRecord;
+    }
+
     private function apply(): array
     {
         $service = app(TanyaPayoutReconciliation::class);
