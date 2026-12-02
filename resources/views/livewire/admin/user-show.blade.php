@@ -27,7 +27,7 @@
                     sm
                     class="w-full justify-center sm:w-auto"
                     wire:click="deleteCaregiver"
-                    wire:confirm="Permanently delete the caregiver account for {{ $user->email }}? Their login, profile, and uploaded files will be removed. Accounts with linked care or support history cannot be deleted. This cannot be undone."
+                    wire:confirm="Permanently delete the caregiver account for {{ $user->email }}? Their profile, uploaded files, applications, invitations, and conversations will be removed. Visits, care plans, payments, and support tickets still prevent deletion. This cannot be undone."
                     loading="deleteCaregiver"
                 >Delete caregiver account</x-button>
             @endif

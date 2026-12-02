@@ -44,10 +44,20 @@ class AdminUserDeletionService
             $versionIds = DB::table('care_recipient_profile_versions')->whereIn('care_recipient_profile_id', $profileIds)
                 ->orderBy('id')->lockForUpdate()->pluck('id')->all();
 
-            $this->protectCareHistory($userId, $accountIds, $requestIds, $profileIds, $versionIds);
+            $deletingCaregiver = $user->role === 'caregiver';
+            $this->protectCareHistory($userId, $accountIds, $requestIds, $profileIds, $versionIds, $deletingCaregiver);
 
-            // Only isolated setup data is eligible. FK enforcement stays enabled;
-            // any unrecognised dependency rolls back the entire operation.
+            if ($deletingCaregiver) {
+                // Remove only this caregiver's recruitment activity. Conversations
+                // cascade to messages and read receipts; family requests and other
+                // caregivers' applications remain intact.
+                foreach (['caregiver_roster_entries', 'care_request_conversations', 'care_request_invitations', 'care_request_applications', 'care_request_recruitments'] as $table) {
+                    DB::table($table)->where('caregiver_user_id', $userId)->delete();
+                }
+            }
+
+            // FK enforcement stays enabled; any unrecognised dependency rolls
+            // back the entire operation, including recruitment cleanup.
             DB::table('care_requests')->whereIn('id', $requestIds)->delete();
             DB::table('care_recipient_profile_versions')->whereIn('id', $versionIds)->delete();
             DB::table('care_recipient_profiles')->whereIn('id', $profileIds)->delete();
@@ -163,7 +173,7 @@ class AdminUserDeletionService
             ]), 'This family account has activity history that must be retained. Nothing was deleted.');
     }
 
-    private function protectCareHistory(int $userId, array $accountIds, array $requestIds, array $profileIds, array $versionIds): void
+    private function protectCareHistory(int $userId, array $accountIds, array $requestIds, array $profileIds, array $versionIds, bool $deletingCaregiver): void
     {
         $family = ['family_user_id' => [$userId], 'family_account_id' => $accountIds];
         $participants = $family + ['caregiver_user_id' => [$userId]];
@@ -198,15 +208,28 @@ class AdminUserDeletionService
             $this->rejectIf($this->matching($table, $scope), $careMessage);
         }
 
+        // A booked application must remain attached even if legacy data names a
+        // different caregiver on the booking itself.
+        $this->rejectIf(DB::table('care_bookings')->whereIn('care_request_application_id',
+            DB::table('care_request_applications')->select('id')->where('caregiver_user_id', $userId)), $careMessage);
+
+        // Caregiver recruitment is removable, but a caregiver role must not make
+        // any family-side activity from an earlier role eligible for deletion.
+        $recruitmentParticipants = $deletingCaregiver ? $family : $participants;
         foreach ([
-            'care_request_applications' => ['caregiver_user_id' => [$userId]] + $requests,
-            'care_request_conversations' => $participants + $requests,
-            'care_request_invitations' => $participants + $requests,
-            'care_request_messages' => ['sender_user_id' => [$userId]],
+            'care_request_applications' => ['caregiver_user_id' => $deletingCaregiver ? [] : [$userId]] + $requests,
+            'care_request_conversations' => $recruitmentParticipants + $requests,
+            'care_request_invitations' => $recruitmentParticipants + $requests,
         ] as $table => $scope) {
             $this->rejectIf($this->matching($table, $scope),
                 'This user has caregiver applications, invitations, or conversations. Nothing was deleted.');
         }
+        $messages = DB::table('care_request_messages')->where('sender_user_id', $userId);
+        if ($deletingCaregiver) {
+            $messages->whereNotIn('care_request_conversation_id', DB::table('care_request_conversations')
+                ->select('id')->where('caregiver_user_id', $userId));
+        }
+        $this->rejectIf($messages, 'This user has messages outside their caregiver conversations. Nothing was deleted.');
         $this->rejectIf($this->matching('support_tickets', [
             'family_account_id' => $accountIds, 'opener_user_id' => [$userId], 'counterparty_user_id' => [$userId],
         ]), 'This user has support tickets that must be retained. Nothing was deleted.');

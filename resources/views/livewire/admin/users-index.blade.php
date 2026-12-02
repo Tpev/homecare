@@ -98,7 +98,7 @@
                             <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">Protected account</div>
                         @else
                             <x-button color="amber" light class="w-full justify-center" wire:click="loginAs({{ $user->id }})" onclick="if (!confirm('Log in as this user now?')) return false;">Login as</x-button>
-                            <x-button color="red" light class="w-full justify-center" wire:click="deleteUser({{ $user->id }})" wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? Accounts with linked care or support history cannot be deleted. This cannot be undone." loading="deleteUser({{ $user->id }})">Delete account</x-button>
+                            <x-button color="red" light class="w-full justify-center" wire:click="deleteUser({{ $user->id }})" wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? {{ $user->role === 'caregiver' ? 'Their applications, invitations, and conversations will also be removed. Visits, care plans, payments, and support tickets still prevent deletion.' : 'Accounts with linked care or support history cannot be deleted.' }} This cannot be undone." loading="deleteUser({{ $user->id }})">Delete account</x-button>
                         @endif
                     </div>
                 </article>
@@ -190,7 +190,7 @@
                                             light
                                             sm
                                             wire:click="deleteUser({{ $user->id }})"
-                                            wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? Accounts with linked care or support history cannot be deleted. This cannot be undone."
+                                            wire:confirm="Permanently delete {{ $user->email }} and their profile, uploaded files, and unused setup data? {{ $user->role === 'caregiver' ? 'Their applications, invitations, and conversations will also be removed. Visits, care plans, payments, and support tickets still prevent deletion.' : 'Accounts with linked care or support history cannot be deleted.' }} This cannot be undone."
                                             loading="deleteUser({{ $user->id }})"
                                         >
                                             Delete account

@@ -141,7 +141,7 @@ class AdminUserDeletionTest extends TestCase
         return [['active'], ['left'], ['removed']];
     }
 
-    public function test_applications_protect_both_family_and_caregiver(): void
+    public function test_applications_protect_family_but_do_not_prevent_caregiver_deletion(): void
     {
         [$user, $onboarding] = $this->family(completed: true);
         $request = $this->request($user, $onboarding->family_account_id);
@@ -150,11 +150,14 @@ class AdminUserDeletionTest extends TestCase
             'care_request_id' => $request->id, 'caregiver_user_id' => $caregiver->id, 'status' => 'withdrawn',
         ]);
 
-        foreach ([$user, $caregiver] as $target) {
-            $this->deleteAsAdmin($target)->assertHasErrors('delete')->assertSee('caregiver applications');
-            $this->assertDatabaseHas('users', ['id' => $target->id]);
-        }
+        $this->deleteAsAdmin($user)->assertHasErrors('delete')->assertSee('caregiver applications');
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
         $this->assertDatabaseHas('care_request_applications', ['id' => $applicationId]);
+
+        $this->deleteAsAdmin($caregiver)->assertHasNoErrors();
+        $this->assertDatabaseMissing('users', ['id' => $caregiver->id]);
+        $this->assertDatabaseMissing('care_request_applications', ['id' => $applicationId]);
+        $this->assertDatabaseHas('care_requests', ['id' => $request->id]);
         $this->assertDatabaseHas('family_onboardings', ['id' => $onboarding->id]);
     }
 

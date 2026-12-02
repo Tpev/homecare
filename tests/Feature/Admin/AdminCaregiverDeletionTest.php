@@ -135,6 +135,8 @@ class AdminCaregiverDeletionTest extends TestCase
         $profile = CaregiverProfile::create(['user_id' => $caregiver->id, 'profile_photo_path' => 'caregiver-photos/keep.jpg']);
         Storage::disk('public')->put('caregiver-photos/keep.jpg', 'photo');
         $notification = $caregiver->notifications()->create(['id' => Str::uuid(), 'type' => 'test', 'data' => []]);
+        $family = User::factory()->create(['role' => 'family']);
+        $records = $this->recruitment($caregiver, $family, $this->request($family), $admin);
         Schema::create('caregiver_deletion_test_dependencies', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
@@ -148,6 +150,9 @@ class AdminCaregiverDeletionTest extends TestCase
             $this->assertDatabaseHas('users', ['id' => $caregiver->id]);
             $this->assertDatabaseHas('caregiver_profiles', ['id' => $profile->id]);
             $this->assertDatabaseHas('notifications', ['id' => $notification->id]);
+            foreach ($records as $table => $id) {
+                $this->assertDatabaseHas($table, ['id' => $id]);
+            }
             Storage::disk('public')->assertExists('caregiver-photos/keep.jpg');
             Queue::assertNotPushed(DeleteCaregiverAccountFiles::class);
         } finally {
@@ -172,22 +177,63 @@ class AdminCaregiverDeletionTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $caregiver->id]);
     }
 
-    public function test_profile_action_preserves_linked_applications(): void
+    #[DataProvider('deleteSurfaces')]
+    public function test_caregiver_deletion_removes_recruitment_without_removing_the_family_request_or_other_caregivers(string $surface): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $caregiver = User::factory()->create(['role' => 'caregiver']);
         $family = User::factory()->create(['role' => 'family']);
-        $requestId = DB::table('care_requests')->insertGetId([
-            'family_user_id' => $family->id, 'title' => 'Care request', 'status' => 'open',
-            'address_line1' => '123 Oak Street', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601',
+        $other = User::factory()->create(['role' => 'caregiver']);
+        $requestId = $this->request($family);
+        $removed = $this->recruitment($caregiver, $family, $requestId, $admin);
+        $retained = $this->recruitment($other, $family, $requestId, $admin);
+
+        if ($surface === 'profile') {
+            Livewire::actingAs($admin)->test(UserShow::class, ['user' => $caregiver])
+                ->call('deleteCaregiver')->assertHasNoErrors()->assertRedirect(route('admin.users.index'));
+        } else {
+            Livewire::actingAs($admin)->test(UsersIndex::class)
+                ->call('deleteUser', $caregiver->id)->assertHasNoErrors()->assertDontSee($caregiver->email);
+        }
+
+        $this->assertDatabaseMissing('users', ['id' => $caregiver->id]);
+        $this->assertDatabaseHas('users', ['id' => $family->id]);
+        $this->assertDatabaseHas('users', ['id' => $other->id]);
+        $this->assertDatabaseHas('care_requests', ['id' => $requestId, 'status' => 'open']);
+        foreach ($removed as $table => $id) {
+            $this->assertDatabaseMissing($table, ['id' => $id]);
+        }
+        $this->assertDatabaseMissing('care_request_messages', ['care_request_conversation_id' => $removed['care_request_conversations']]);
+        foreach ($retained as $table => $id) {
+            $this->assertDatabaseHas($table, ['id' => $id]);
+        }
+    }
+
+    public static function deleteSurfaces(): array
+    {
+        return [['profile'], ['list']];
+    }
+
+    public function test_booking_history_still_protects_the_caregiver_and_all_recruitment_data(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $caregiver = User::factory()->create(['role' => 'caregiver']);
+        $family = User::factory()->create(['role' => 'family']);
+        $requestId = $this->request($family);
+        $records = $this->recruitment($caregiver, $family, $requestId, $admin);
+        $bookingId = DB::table('care_bookings')->insertGetId([
+            'care_request_id' => $requestId, 'care_request_application_id' => $records['care_request_applications'],
+            'family_user_id' => $family->id, 'caregiver_user_id' => $caregiver->id, 'status' => 'cancelled',
         ]);
-        DB::table('care_request_applications')->insert(['care_request_id' => $requestId, 'caregiver_user_id' => $caregiver->id]);
 
         Livewire::actingAs($admin)->test(UserShow::class, ['user' => $caregiver])
-            ->call('deleteCaregiver')->assertHasErrors('delete')->assertSee('caregiver applications')->assertNoRedirect();
+            ->call('deleteCaregiver')->assertHasErrors('delete')->assertSee('payment history')->assertNoRedirect();
 
         $this->assertDatabaseHas('users', ['id' => $caregiver->id]);
-        $this->assertDatabaseHas('care_request_applications', ['caregiver_user_id' => $caregiver->id]);
+        $this->assertDatabaseHas('care_bookings', ['id' => $bookingId, 'care_request_application_id' => $records['care_request_applications']]);
+        foreach ($records as $table => $id) {
+            $this->assertDatabaseHas($table, ['id' => $id]);
+        }
     }
 
     #[DataProvider('nonAdminRoles')]
@@ -220,5 +266,42 @@ class AdminCaregiverDeletionTest extends TestCase
                 ->assertDontSee('Delete caregiver account')->call('deleteCaregiver')->assertForbidden();
             $this->assertDatabaseHas('users', ['id' => $target->id]);
         }
+    }
+
+    private function request(User $family): int
+    {
+        return DB::table('care_requests')->insertGetId([
+            'family_user_id' => $family->id, 'title' => 'Care request', 'status' => 'open',
+            'address_line1' => '123 Oak Street', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601',
+        ]);
+    }
+
+    /** @return array<string, int> */
+    private function recruitment(User $caregiver, User $family, int $requestId, User $admin): array
+    {
+        $records = [];
+        $scope = ['care_request_id' => $requestId, 'caregiver_user_id' => $caregiver->id];
+        $records['care_request_applications'] = DB::table('care_request_applications')->insertGetId($scope + ['status' => 'applied']);
+        $participants = $scope + ['family_user_id' => $family->id, 'care_request_application_id' => $records['care_request_applications']];
+        $records['care_request_conversations'] = DB::table('care_request_conversations')->insertGetId($participants);
+        $records['care_request_invitations'] = DB::table('care_request_invitations')->insertGetId($participants + ['status' => 'pending']);
+        $records['care_request_recruitments'] = DB::table('care_request_recruitments')->insertGetId($scope + ['status' => 'queued']);
+        $thread = ['care_request_conversation_id' => $records['care_request_conversations']];
+        foreach ([$caregiver, $family, $admin] as $sender) {
+            $records['care_request_messages'] = DB::table('care_request_messages')->insertGetId($thread + [
+                'sender_user_id' => $sender->id, 'body' => 'Recruitment message',
+            ]);
+        }
+        $records['family_conversation_reads'] = DB::table('family_conversation_reads')->insertGetId($thread + ['user_id' => $family->id]);
+        $rosterId = DB::table('caregiver_rosters')->insertGetId([
+            'care_request_id' => $requestId, 'created_by_user_id' => $admin->id, 'request_fingerprint' => 'test',
+        ]);
+        $records['caregiver_roster_entries'] = DB::table('caregiver_roster_entries')->insertGetId([
+            'caregiver_roster_id' => $rosterId, 'caregiver_user_id' => $caregiver->id, 'rank' => 1, 'action' => 'invite',
+            'assessment' => '{}', 'evidence' => '{}', 'invitation_body' => 'Invitation', 'sms_body' => 'Message',
+            'sms_request_key' => (string) Str::uuid(), 'care_request_invitation_id' => $records['care_request_invitations'],
+        ]);
+
+        return $records;
     }
 }
