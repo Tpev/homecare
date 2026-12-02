@@ -39,6 +39,10 @@
 
                         <h1 class="mt-4 text-2xl font-display font-semibold text-[#17313F]">{{ $caregiver->user->name }}</h1>
                         <p class="text-sm text-[#607080]">{{ $caregiver->user->city }}, {{ $caregiver->user->state }}</p>
+                        @guest
+                            <x-marketing.phone-contact />
+                        @endguest
+
                         @php
                             $viewerAccount = auth()->user()?->role === 'family'
                                 ? app(\App\Services\FamilyAccounts\FamilyAccountContext::class)->membershipFor(auth()->user(), false)?->familyAccount

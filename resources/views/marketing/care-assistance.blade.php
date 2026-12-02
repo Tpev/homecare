@@ -343,17 +343,20 @@
 
     <div class="care-assistance">
         <a class="skip-link" href="#main-content">Skip to main content</a>
-        <header class="shell">
-            <div class="nav-shell">
-                <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home"><img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222"></a>
-                <nav class="nav-links" aria-label="Main navigation">
-                    <a href="#our-community">Our community</a><a href="#how-it-works">How it works</a><a href="#faq">Common questions</a><a href="{{ route('about') }}">About LoLo</a>
-                </nav>
-                <details class="mobile-menu">
-                    <summary>Menu</summary>
-                    <nav aria-label="Mobile navigation"><a href="#our-community">Our community</a><a href="#how-it-works">How it works</a><a href="#faq">Common questions</a><a href="{{ route('about') }}">About LoLo</a><a href="{{ route('landing') }}">LoLo Care home</a></nav>
-                </details>
-                <a class="button" href="#apply">Apply for assistance <span aria-hidden="true">↗</span></a>
+        <header>
+            <x-marketing.phone-contact banner />
+            <div class="shell">
+                <div class="nav-shell">
+                    <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home"><img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222"></a>
+                    <nav class="nav-links" aria-label="Main navigation">
+                        <a href="#our-community">Our community</a><a href="#how-it-works">How it works</a><a href="#faq">Common questions</a><a href="{{ route('about') }}">About LoLo</a>
+                    </nav>
+                    <details class="mobile-menu">
+                        <summary>Menu</summary>
+                        <nav aria-label="Mobile navigation"><a href="#our-community">Our community</a><a href="#how-it-works">How it works</a><a href="#faq">Common questions</a><a href="{{ route('about') }}">About LoLo</a><a href="{{ route('landing') }}">LoLo Care home</a></nav>
+                    </details>
+                    <a class="button" href="#apply">Apply for assistance <span aria-hidden="true">↗</span></a>
+                </div>
             </div>
         </header>
 
@@ -365,6 +368,7 @@
                         <h1 id="assistance-title">Everyone deserves to feel <em>supported</em> at home.</h1>
                         <p class="hero-lead">Care can make a meaningful difference in everyday life. When money is tight, finding that support shouldn’t feel out of reach.</p>
                         <p>Our Care Assistance Program offers non-medical home care at <strong>$23 per hour for approved applicants</strong> in Raleigh, Durham, and Chapel Hill. It’s here for individuals and families facing limited incomes or financial hardship.</p>
+                        <x-marketing.phone-contact />
                         <div class="hero-actions"><a class="button" href="#apply">Apply for care assistance <span aria-hidden="true">↗</span></a><a class="text-link" href="#how-it-works">How it works</a></div>
                         <p class="microcopy">No account needed. No commitment to book care.</p>
                     </div>

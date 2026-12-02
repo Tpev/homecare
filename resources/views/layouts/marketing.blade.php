@@ -66,6 +66,7 @@
 
     @livewireStyles
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <x-marketing.phone-contact-styles />
 </head>
 
 <body class="antialiased text-slate-900 [font-family:'Inter',ui-sans-serif,system-ui,sans-serif]" style="background:#FFF7EA;">

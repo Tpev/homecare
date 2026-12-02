@@ -64,7 +64,7 @@
 
 @section('content')
     <div class="min-h-screen bg-[#F7F3ED] text-[#17313F]" data-blog-article data-blog-post-id="{{ $post['id'] }}" data-event-url="{{ route('blog.events', $post['id']) }}">
-        <header class="border-b border-[#DED6CA] bg-white/95"><div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8"><a href="{{ route('landing') }}" class="flex items-center gap-3"><img src="{{ asset('images/marketing/lolo/lolo-app-icon.svg') }}" alt="" class="h-10 w-10 rounded-xl"><div><div class="text-lg font-extrabold">LoLo Care</div><div class="text-xs text-[#6A7784]">Raleigh, North Carolina</div></div></a><nav class="flex items-center gap-3 text-sm font-semibold"><a href="{{ route('blog.index') }}" class="text-[#526474]">Resources</a><a href="{{ route('register') }}" data-blog-event="cta_click" data-placement="header" class="rounded-xl bg-[#0F5B52] px-4 py-2.5 text-white">Find care</a></nav></div></header>
+        <header class="border-b border-[#DED6CA] bg-white/95"><x-marketing.phone-contact banner /><div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8"><a href="{{ route('landing') }}" class="flex items-center gap-3"><img src="{{ asset('images/marketing/lolo/lolo-app-icon.svg') }}" alt="" class="h-10 w-10 rounded-xl"><div><div class="text-lg font-extrabold">LoLo Care</div><div class="text-xs text-[#6A7784]">Raleigh, North Carolina</div></div></a><nav class="flex items-center gap-3 text-sm font-semibold"><a href="{{ route('blog.index') }}" class="text-[#526474]">Resources</a><a href="{{ route('register') }}" data-blog-event="cta_click" data-placement="header" class="rounded-xl bg-[#0F5B52] px-4 py-2.5 text-white">Find care</a></nav></div></header>
 
         <main>
             <article>
@@ -73,6 +73,8 @@
                     <div class="flex flex-wrap justify-center gap-2">@foreach($post['categories'] as $category)<a href="{{ route('blog.category',$category) }}" class="hc-muted-chip">{{ $category->name }}</a>@endforeach</div>
                     <h1 class="mt-5 font-display text-4xl font-semibold leading-[1.08] sm:text-6xl">{{ $post['title'] }}</h1>
                     <p class="mx-auto mt-5 max-w-3xl text-lg leading-8 text-[#526474]">{{ $post['excerpt'] }}</p>
+                    <x-marketing.phone-contact />
+
                     <div class="mt-7 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-[#526474]">
                         @if($post['author'])<span>By <a href="{{ route('blog.author',$post['author']) }}" rel="author" class="font-semibold text-[#0F5B52] underline">{{ $post['author']->name }}</a></span>@endif
                         <span>Published <time datetime="{{ $post['published_at']?->toIso8601String() }}">{{ $post['published_at']?->format('F j, Y') }}</time></span>

@@ -474,6 +474,8 @@
                         <span class="flyer-emphasis">affordable</span> options for meal prep, companionship, errands,
                         and daily support.
                     </p>
+                    <x-marketing.phone-contact />
+
                     <p class="flyer-heartline">
                         When you are juggling work, family, and worry, we help bring calm, dignity, and reliable support at home.
                     </p>

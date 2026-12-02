@@ -185,17 +185,21 @@
     </style>
 
     <main class="lolo-faq">
-        <header class="nav-shell">
-            <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home"><img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222"></a>
-            <nav class="nav-links desktop-nav" aria-label="Main navigation"><a href="{{ route('landing') }}#how">How it works</a><a href="{{ route('caregivers.search') }}">Caregivers</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('landing') }}#safety">Safety</a><a href="{{ route('about') }}">About</a><a class="active" href="{{ route('faq') }}" aria-current="page">FAQs</a></nav>
-            <details class="mobile-menu"><summary aria-label="Open navigation menu">Menu</summary><nav aria-label="Mobile navigation"><a href="{{ route('landing') }}#how">How it works</a><a href="{{ route('caregivers.search') }}">Caregivers</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('landing') }}#safety">Safety</a><a href="{{ route('about') }}">About</a><a href="{{ route('faq') }}" aria-current="page">FAQs</a><a href="{{ route('caregiver.register') }}">Become a caregiver</a><a href="{{ route('login') }}">Sign in</a></nav></details>
-            <div class="nav-actions"><a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a><a class="sign-in" href="{{ route('login') }}">Sign in</a><a class="button small" href="{{ route('register') }}">Find care</a></div>
+        <header class="marketing-contact-header--sticky">
+            <x-marketing.phone-contact banner />
+            <div class="nav-shell">
+                <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home"><img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222"></a>
+                <nav class="nav-links desktop-nav" aria-label="Main navigation"><a href="{{ route('landing') }}#how">How it works</a><a href="{{ route('caregivers.search') }}">Caregivers</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('landing') }}#safety">Safety</a><a href="{{ route('about') }}">About</a><a class="active" href="{{ route('faq') }}" aria-current="page">FAQs</a></nav>
+                <details class="mobile-menu"><summary aria-label="Open navigation menu">Menu</summary><nav aria-label="Mobile navigation"><a href="{{ route('landing') }}#how">How it works</a><a href="{{ route('caregivers.search') }}">Caregivers</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('landing') }}#safety">Safety</a><a href="{{ route('about') }}">About</a><a href="{{ route('faq') }}" aria-current="page">FAQs</a><a href="{{ route('caregiver.register') }}">Become a caregiver</a><a href="{{ route('login') }}">Sign in</a></nav></details>
+                <div class="nav-actions"><a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a><a class="sign-in" href="{{ route('login') }}">Sign in</a><a class="button small" href="{{ route('register') }}">Find care</a></div>
+            </div>
         </header>
 
         <section class="hero" id="top">
             <p class="eyebrow">LoLo help center</p>
             <h1>Questions about care? <em>Start here.</em></h1>
             <p class="hero-lede">Search clear answers for families, older adults, and caregivers—from choosing support to completing a visit.</p>
+            <x-marketing.phone-contact />
             <label class="search-shell" for="faq-search"><input id="faq-search" type="search" autocomplete="off" placeholder="Try “booking”, “background checks”, or “getting paid”"><button class="search-clear" type="button" hidden>Clear</button></label>
             <p class="result-count" aria-live="polite">Browse {{ $faqTotal }} answers across {{ count($faqCategories) }} topics.</p>
         </section>

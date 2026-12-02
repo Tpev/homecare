@@ -490,49 +490,53 @@
     </style>
 
     <main class="lolo-home">
-        <header class="nav-shell">
-            <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
-                <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
-            </a>
+        <header class="marketing-contact-header--sticky">
+            <x-marketing.phone-contact banner />
+            <div class="nav-shell">
+                <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
+                    <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
+                </a>
 
-            <nav class="nav-links desktop-nav" aria-label="Main navigation">
-                <a href="#how">How it works</a>
-                <a href="#caregivers">Caregivers</a>
-                <a href="#families">For families</a>
-                <a href="#plan-and-give">Plan & give care</a>
-                <a href="#safety">Safety</a>
-                <a href="{{ route('about') }}">About</a>
-                <a href="{{ route('faq') }}">FAQs</a>
-            </nav>
-
-            <details class="mobile-menu">
-                <summary aria-label="Open navigation menu">Menu</summary>
-                <nav aria-label="Mobile navigation">
+                <nav class="nav-links desktop-nav" aria-label="Main navigation">
                     <a href="#how">How it works</a>
                     <a href="#caregivers">Caregivers</a>
                     <a href="#families">For families</a>
-                    <a href="{{ route('prepaid-care-hours') }}">Prepaid care hours</a>
-                    <a href="{{ route('care-gift-cards') }}">Gift cards</a>
+                    <a href="#plan-and-give">Plan & give care</a>
                     <a href="#safety">Safety</a>
                     <a href="{{ route('about') }}">About</a>
                     <a href="{{ route('faq') }}">FAQs</a>
-                    <a href="{{ route('caregiver.register') }}">Become a caregiver</a>
-                    <a href="{{ route('login') }}">Sign in</a>
                 </nav>
-            </details>
 
-            <div class="nav-actions">
-                <a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a>
-                <a class="sign-in" href="{{ route('login') }}">Sign in</a>
-                <a class="button small" href="{{ route('register') }}">Find care</a>
+                <details class="mobile-menu">
+                    <summary aria-label="Open navigation menu">Menu</summary>
+                    <nav aria-label="Mobile navigation">
+                        <a href="#how">How it works</a>
+                        <a href="#caregivers">Caregivers</a>
+                        <a href="#families">For families</a>
+                        <a href="{{ route('prepaid-care-hours') }}">Prepaid care hours</a>
+                        <a href="{{ route('care-gift-cards') }}">Gift cards</a>
+                        <a href="#safety">Safety</a>
+                        <a href="{{ route('about') }}">About</a>
+                        <a href="{{ route('faq') }}">FAQs</a>
+                        <a href="{{ route('caregiver.register') }}">Become a caregiver</a>
+                        <a href="{{ route('login') }}">Sign in</a>
+                    </nav>
+                </details>
+
+                <div class="nav-actions">
+                    <a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a>
+                    <a class="sign-in" href="{{ route('login') }}">Sign in</a>
+                    <a class="button small" href="{{ route('register') }}">Find care</a>
+                </div>
             </div>
         </header>
 
         <section class="hero" id="top">
             <div class="hero-copy">
                 <p class="eyebrow">Flexible support for aging at home</p>
-                <h1>Trusted help at home <em>in the Triangle, North Carolina</em></h1>
+                <h1>Trusted help at home <em>in North Carolina</em></h1>
                 <p class="lede">Find and book trusted caregivers for companionship, errands, rides, meal preparation, and everyday support. Coordinate care from wherever you are, without becoming the care manager.</p>
+                <x-marketing.phone-contact />
                 <div class="hero-actions">
                     <a class="button" href="{{ route('register') }}">Find care</a>
                     <a class="text-link" href="#video">Watch how LoLo works <span aria-hidden="true">↗</span></a>

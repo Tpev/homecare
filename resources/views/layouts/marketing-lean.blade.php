@@ -51,6 +51,7 @@
         fbq('track', 'PageView');
     </script>
     @endif
+    <x-marketing.phone-contact-styles />
 </head>
 
 <body style="background:#FFF7EA;">

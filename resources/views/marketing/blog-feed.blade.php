@@ -1,7 +1,7 @@
 {!! '<?xml version="1.0" encoding="UTF-8"?>' !!}
 <feed xmlns="http://www.w3.org/2005/Atom">
     <title>LoLo Care Resources</title>
-    <subtitle>Reviewed local care guidance for Raleigh and the Triangle.</subtitle>
+    <subtitle>Reviewed local care guidance for North Carolina.</subtitle>
     <link href="{{ route('blog.feed') }}" rel="self" type="application/atom+xml" />
     <link href="{{ route('blog.index') }}" rel="alternate" type="text/html" />
     <id>{{ route('blog.index') }}</id>

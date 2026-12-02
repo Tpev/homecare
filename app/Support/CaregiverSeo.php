@@ -54,7 +54,7 @@ class CaregiverSeo
         );
 
         return [
-            'title' => 'Find Caregivers in Raleigh & the Triangle | LoLo Care',
+            'title' => 'Find Caregivers in North Carolina | LoLo Care',
             'description' => 'Explore local caregivers for companionship and non-medical help at home. Compare experience, skills and availability with LoLo Care.',
             'canonical' => route('caregivers.search'),
             'robots' => $hasFilters || CaregiverPrelaunch::enabled() ? 'noindex,follow' : 'index,follow',

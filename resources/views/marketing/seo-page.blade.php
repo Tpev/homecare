@@ -64,6 +64,7 @@
     </style>
     <div class="care-guide min-h-screen bg-[#FFF7EA] text-[#23483F]">
         <header class="sticky top-0 z-50 border-b border-[#E4DACB] bg-[#FFF7EA]/95 backdrop-blur">
+            <x-marketing.phone-contact banner />
             <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
                 <a href="{{ route('landing') }}" class="flex items-center gap-3" aria-label="LoLo Care home">
                     <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="112" height="46" class="h-11 w-28 object-contain">
@@ -109,6 +110,7 @@
                     <p class="mt-5 max-w-2xl text-lg text-[#53645D]">
                         {{ $page['intro'] ?? '' }}
                     </p>
+                    <x-marketing.phone-contact />
 
                     <div class="mt-7 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
                         <a class="guide-button" href="{{ route($page['primary_cta']['route'], $page['primary_cta']['params'] ?? []) }}">{{ $page['primary_cta']['label'] ?? 'Get started' }}</a>

@@ -115,6 +115,8 @@
             <p class="chm-eyebrow">LoLo care gift cards</p>
             <h1 class="chm-hero-title" id="gift-title">A thoughtful gift.<br>A little more <em>care.</em></h1>
             <p class="chm-lead">Give hours of help at home, with a real team to arrange it. We help your loved one get started, then stay a call or text away.</p>
+            <x-marketing.phone-contact />
+
             <div class="chm-actions">
                 <a class="chm-button" href="#packages">Explore gift cards <span aria-hidden="true">→</span></a>
                 <a class="chm-button chm-button-secondary" href="{{ route('care-hours.claim') }}">Redeem a gift code</a>

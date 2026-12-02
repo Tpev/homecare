@@ -612,19 +612,24 @@
 
     <main class="lolo-getcare-page">
         <section class="lolo-getcare-hero">
-            <nav class="lolo-getcare-container lolo-getcare-nav" aria-label="LoLo callback page">
-                <a href="{{ route('landing') }}" aria-label="LoLo homepage">
-                    <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo" class="lolo-getcare-logo">
-                </a>
+            <header>
+                <x-marketing.phone-contact banner />
+                <nav class="lolo-getcare-container lolo-getcare-nav" aria-label="LoLo callback page">
+                    <a href="{{ route('landing') }}" aria-label="LoLo homepage">
+                        <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo" class="lolo-getcare-logo">
+                    </a>
 
-                <a href="tel:9844004008" class="lolo-getcare-phone">Call or text (984) 400-4008</a>
-            </nav>
+                    <a href="{{ route('landing') }}" class="lolo-getcare-phone">Back to home</a>
+                </nav>
+            </header>
 
             <div class="lolo-getcare-container lolo-getcare-grid">
                 <div class="lolo-getcare-copy">
                     <p class="lolo-getcare-pill">Private-pay non-medical support</p>
                     <h1>Find trusted home care <span>support.</span></h1>
                     <p class="lolo-getcare-body">Answer a few quick questions, then LoLo calls back with clear next steps for non-medical support at home.</p>
+
+                    <x-marketing.phone-contact />
 
                     <div class="lolo-getcare-proof" aria-label="LoLo care highlights">
                         <span>Companionship and everyday help from $30/hr</span>

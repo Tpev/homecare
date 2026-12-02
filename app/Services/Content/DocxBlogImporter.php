@@ -478,7 +478,7 @@ class DocxBlogImporter
             Str::contains($text, ['surgery', 'hospital', 'recovery']) => ['name' => 'Recovery at home', 'slug' => 'recovery-at-home'],
             Str::contains($text, ['caregiver job', 'career', 'hiring']) => ['name' => 'Caregiver careers', 'slug' => 'caregiver-careers'],
             Str::contains($text, ['cost', 'pricing', 'pay']) => ['name' => 'Care costs', 'slug' => 'care-costs'],
-            Str::contains($text, ['raleigh', 'durham', 'wake']) => ['name' => 'Triangle care guides', 'slug' => 'triangle-care-guides'],
+            Str::contains($text, ['raleigh', 'durham', 'wake']) => ['name' => 'North Carolina care guides', 'slug' => 'triangle-care-guides'],
             default => ['name' => 'Family care guides', 'slug' => 'family-care-guides'],
         };
     }

@@ -358,6 +358,7 @@
             .auth-topbar { padding-inline: 18px; }
         }
     </style>
+    <x-marketing.phone-contact-styles />
 </head>
 
 <body class="antialiased">
@@ -395,30 +396,33 @@
         @endunless
 
         <main class="auth-main flex flex-col">
-            <header class="auth-topbar flex items-center justify-between gap-4 px-5 py-4 sm:px-8 xl:px-12">
-                <a href="/" wire:navigate class="inline-flex items-center {{ $isGiftClaimAuth ? '' : 'lg:hidden' }}" aria-label="LoLo Care home">
-                    <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" class="h-8 w-auto">
-                </a>
+            <header>
+                <x-marketing.phone-contact banner />
+                <div class="auth-topbar flex items-center justify-between gap-4 px-5 py-4 sm:px-8 xl:px-12">
+                    <a href="/" wire:navigate class="inline-flex items-center {{ $isGiftClaimAuth ? '' : 'lg:hidden' }}" aria-label="LoLo Care home">
+                        <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" class="h-8 w-auto">
+                    </a>
 
-                @unless($isGiftClaimAuth)
-                    <a href="/" wire:navigate class="hidden text-sm lg:inline-flex">← Back to LoLo Care</a>
-                @endunless
+                    @unless($isGiftClaimAuth)
+                        <a href="/" wire:navigate class="hidden text-sm lg:inline-flex">← Back to LoLo Care</a>
+                    @endunless
 
-                <p class="m-0 text-right text-xs text-[#6B746F] sm:text-sm">
-                    @if ($routeName === 'partner.login')
-                        New partner? <a href="{{ route('partner.register') }}" wire:navigate>Join LoLo</a>
-                    @elseif ($isPartnerRegistration)
-                        Already registered? <a href="{{ route('partner.login') }}" wire:navigate>Sign in</a>
-                    @elseif ($isLogin)
-                        New to LoLo? <a href="{{ route('register') }}" wire:navigate>Create an account</a>
-                    @elseif ($isFamilyRegistration || $isCaregiverRegistration)
-                        Already registered? <a href="{{ route('login') }}" wire:navigate>Sign in</a>
-                    @elseif ($isPasswordFlow)
-                        Remembered it? <a href="{{ route('login') }}" wire:navigate>Sign in</a>
-                    @else
-                        <a href="/" wire:navigate>Back home</a>
-                    @endif
-                </p>
+                    <p class="m-0 text-right text-xs text-[#6B746F] sm:text-sm">
+                        @if ($routeName === 'partner.login')
+                            New partner? <a href="{{ route('partner.register') }}" wire:navigate>Join LoLo</a>
+                        @elseif ($isPartnerRegistration)
+                            Already registered? <a href="{{ route('partner.login') }}" wire:navigate>Sign in</a>
+                        @elseif ($isLogin)
+                            New to LoLo? <a href="{{ route('register') }}" wire:navigate>Create an account</a>
+                        @elseif ($isFamilyRegistration || $isCaregiverRegistration)
+                            Already registered? <a href="{{ route('login') }}" wire:navigate>Sign in</a>
+                        @elseif ($isPasswordFlow)
+                            Remembered it? <a href="{{ route('login') }}" wire:navigate>Sign in</a>
+                        @else
+                            <a href="/" wire:navigate>Back home</a>
+                        @endif
+                    </p>
+                </div>
             </header>
 
             <div class="flex flex-1 items-center justify-center px-4 pb-8 pt-2 sm:px-8 sm:pb-10 xl:px-12">

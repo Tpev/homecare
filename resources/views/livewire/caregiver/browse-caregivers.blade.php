@@ -9,6 +9,10 @@
         <p class="text-xs uppercase tracking-[0.2em] text-[#CFC6F7]">Caregivers</p>
         <h1 class="mt-2 text-2xl md:text-3xl font-display font-semibold text-[#FFF8F0]">Browse trusted non-medical caregivers</h1>
         <p class="mt-2 text-sm text-[#CFC6F7]">Explore profiles by skills, language, certifications, experience, and trust badges.</p>
+        @guest
+            <x-marketing.phone-contact />
+        @endguest
+
     </section>
 
     @if (auth()->user()?->role === 'family')

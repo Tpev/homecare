@@ -1,7 +1,7 @@
 @extends('layouts.marketing')
 
 @section('title', 'Raleigh Home Care Resources | LoLo Care Guides')
-@section('meta_description', 'Evidence-backed Raleigh and Triangle care guides for families and independent caregivers, reviewed and maintained by the LoLo Care editorial team.')
+@section('meta_description', 'Evidence-backed North Carolina care guides for families and independent caregivers, reviewed and maintained by the LoLo Care editorial team.')
 @section('canonical', route('blog.index'))
 @section('feed_url', route('blog.feed'))
 
@@ -11,7 +11,7 @@
             '@context' => 'https://schema.org',
             '@type' => 'CollectionPage',
             'name' => 'LoLo Care Resource Center',
-            'description' => 'Reviewed local care guidance for Raleigh and the Triangle.',
+            'description' => 'Reviewed local care guidance for North Carolina.',
             'url' => route('blog.index'),
             'isPartOf' => ['@type' => 'WebSite', 'name' => 'LoLo Care', 'url' => route('landing')],
             'mainEntity' => [
@@ -28,6 +28,7 @@
 @section('content')
     <div class="min-h-screen bg-[#F7F3ED] text-[#17313F]">
         <header class="border-b border-[#DED6CA] bg-white/95">
+            <x-marketing.phone-contact banner />
             <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
                 <a href="{{ route('landing') }}" class="flex items-center gap-3"><img src="{{ asset('images/marketing/lolo/lolo-app-icon.svg') }}" alt="" class="h-10 w-10 rounded-xl"><div><div class="text-lg font-extrabold">LoLo Care</div><div class="text-xs text-[#6A7784]">Raleigh, North Carolina</div></div></a>
                 <nav class="flex items-center gap-3 text-sm font-semibold"><a href="{{ route('landing') }}" class="hidden text-[#526474] sm:inline">For families</a><a href="{{ route('landing.caregiver') }}" class="hidden text-[#526474] sm:inline">For caregivers</a><a href="{{ route('register') }}" class="rounded-xl bg-[#0F5B52] px-4 py-2.5 text-white">Find care</a></nav>
@@ -37,7 +38,9 @@
         <section class="border-b border-[#DED6CA] bg-gradient-to-br from-white via-[#FFF9F3] to-[#EDF7F4]">
             <div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-20">
                 <x-marketing.breadcrumbs :items="[['name' => 'Home', 'url' => route('landing')], ['name' => 'Resources', 'url' => route('blog.index')]]" />
-                <div class="mt-8 max-w-4xl"><p class="hc-brand-kicker">Reviewed local guidance</p><h1 class="mt-3 font-display text-4xl font-semibold leading-tight sm:text-6xl">Clear answers for arranging care at home.</h1><p class="mt-5 max-w-3xl text-lg leading-8 text-[#526474]">Practical guides grounded in visible sources, real authorship, local context, and ongoing editorial review.</p></div>
+                <div class="mt-8 max-w-4xl"><p class="hc-brand-kicker">Reviewed local guidance</p><h1 class="mt-3 font-display text-4xl font-semibold leading-tight sm:text-6xl">Clear answers for arranging care at home.</h1><p class="mt-5 max-w-3xl text-lg leading-8 text-[#526474]">Practical guides grounded in visible sources, real authorship, local context, and ongoing editorial review.</p>
+                    <x-marketing.phone-contact />
+</div>
                 @if($categories->isNotEmpty())<nav class="mt-8 flex flex-wrap gap-2" aria-label="Resource categories">@foreach($categories as $category)<a href="{{ route('blog.category', $category) }}" class="rounded-full border border-[#CFC6BA] bg-white px-4 py-2 text-sm font-semibold text-[#0F5B52]">{{ $category->name }} <span class="text-[#7A857E]">{{ $category->posts_count }}</span></a>@endforeach</nav>@endif
             </div>
         </section>

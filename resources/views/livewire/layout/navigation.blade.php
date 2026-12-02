@@ -16,6 +16,9 @@ new class extends Component
 }; ?>
 
 <nav x-data="{ open: false }" class="sticky top-0 z-40 border-b border-[#E3D6C5]/80 bg-[rgba(255,253,250,0.94)] backdrop-blur">
+    @guest
+        <x-marketing.phone-contact banner />
+    @endguest
     @php
         $user = auth()->user();
         $isCaregiver = $user?->role === 'caregiver';

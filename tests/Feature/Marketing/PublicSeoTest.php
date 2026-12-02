@@ -121,7 +121,7 @@ class PublicSeoTest extends TestCase
         $url = route('caregivers.search');
         foreach (['', '?utm_source=mail&gclid=example'] as $query) {
             $dom = $this->dom($this->get($url.$query)->assertOk());
-            $this->assertSame('Find Caregivers in Raleigh & the Triangle | LoLo Care', $dom->evaluate('string(//title)'));
+            $this->assertSame('Find Caregivers in North Carolina | LoLo Care', $dom->evaluate('string(//title)'));
             $this->assertSame('index,follow', $dom->evaluate('string(//meta[@name="robots"]/@content)'));
             $this->assertSame($url, $dom->evaluate('string(//link[@rel="canonical"]/@href)'));
         }

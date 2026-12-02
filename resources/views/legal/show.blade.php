@@ -8,6 +8,7 @@
 @section('content')
     <div class="min-h-screen bg-slate-50 text-slate-900">
         <header class="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur">
+            <x-marketing.phone-contact banner />
             <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
                 <a href="{{ route('landing.caregiver') }}" class="flex items-center gap-3">
                     <x-application-logo class="h-9 w-9" />

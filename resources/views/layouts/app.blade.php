@@ -24,6 +24,7 @@
 
         @livewireStyles
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <x-marketing.phone-contact-styles />
     </head>
 
     @php

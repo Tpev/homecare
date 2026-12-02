@@ -366,37 +366,40 @@
     </style>
 
     <main class="about-lolo">
-        <header class="nav-shell">
-            <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
-                <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
-            </a>
+        <header>
+            <x-marketing.phone-contact banner />
+            <div class="nav-shell">
+                <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
+                    <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
+                </a>
 
-            <nav class="nav-links" aria-label="Main navigation">
-                <a href="{{ route('landing') }}#how">How it works</a>
-                <a href="{{ route('landing') }}#caregivers">Caregivers</a>
-                <a href="{{ route('landing') }}#families">For families</a>
-                <a class="active" href="{{ route('about') }}" aria-current="page">About</a>
-                <a href="{{ route('faq') }}">FAQs</a>
-            </nav>
-
-            <details class="mobile-menu">
-                <summary aria-label="Open navigation menu">Menu</summary>
-                <nav aria-label="Mobile navigation">
-                    <a href="{{ route('landing') }}">Home</a>
+                <nav class="nav-links" aria-label="Main navigation">
                     <a href="{{ route('landing') }}#how">How it works</a>
                     <a href="{{ route('landing') }}#caregivers">Caregivers</a>
                     <a href="{{ route('landing') }}#families">For families</a>
-                    <a href="{{ route('about') }}" aria-current="page">About</a>
+                    <a class="active" href="{{ route('about') }}" aria-current="page">About</a>
                     <a href="{{ route('faq') }}">FAQs</a>
-                    <a href="{{ route('caregiver.register') }}">Become a caregiver</a>
-                    <a href="{{ route('login') }}">Sign in</a>
                 </nav>
-            </details>
 
-            <div class="nav-actions">
-                <a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a>
-                <a class="sign-in" href="{{ route('login') }}">Sign in</a>
-                <a class="button small" href="{{ route('register') }}">Find care</a>
+                <details class="mobile-menu">
+                    <summary aria-label="Open navigation menu">Menu</summary>
+                    <nav aria-label="Mobile navigation">
+                        <a href="{{ route('landing') }}">Home</a>
+                        <a href="{{ route('landing') }}#how">How it works</a>
+                        <a href="{{ route('landing') }}#caregivers">Caregivers</a>
+                        <a href="{{ route('landing') }}#families">For families</a>
+                        <a href="{{ route('about') }}" aria-current="page">About</a>
+                        <a href="{{ route('faq') }}">FAQs</a>
+                        <a href="{{ route('caregiver.register') }}">Become a caregiver</a>
+                        <a href="{{ route('login') }}">Sign in</a>
+                    </nav>
+                </details>
+
+                <div class="nav-actions">
+                    <a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a>
+                    <a class="sign-in" href="{{ route('login') }}">Sign in</a>
+                    <a class="button small" href="{{ route('register') }}">Find care</a>
+                </div>
             </div>
         </header>
 
@@ -405,6 +408,7 @@
                 <p class="eyebrow">About LoLo Care</p>
                 <h1>Care should make life feel more like <em>life.</em></h1>
                 <p>LoLo helps families find trusted, non-medical support for someone they love—and makes the everyday work of coordinating care feel simpler, clearer, and more human.</p>
+                <x-marketing.phone-contact />
                 <div class="hero-actions">
                     <a class="button" href="{{ route('register') }}">Find care</a>
                     <a class="text-link" href="{{ route('caregiver.register') }}">Become a caregiver →</a>

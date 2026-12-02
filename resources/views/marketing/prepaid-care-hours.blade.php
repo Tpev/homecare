@@ -75,6 +75,8 @@
             <p class="chm-eyebrow">Prepaid care hours</p>
             <h1 id="prepaid-heading" class="chm-hero-title">A little planning.<br>A lot of <em>peace of mind.</em></h1>
             <p class="chm-lead">Put care hours aside for yourself or someone you love. They’re ready when your family needs a little more support at home.</p>
+            <x-marketing.phone-contact />
+
             <div class="chm-actions">
                 <a class="chm-button" href="#packages">Explore packages <span aria-hidden="true">↗</span></a>
                 <a class="chm-button chm-button-secondary" href="#how-it-works">How it works <span aria-hidden="true">↓</span></a>

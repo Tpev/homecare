@@ -260,21 +260,24 @@
     </style>
 
     <main class="lolo-caregiver">
-        <header class="nav-shell">
-            <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
-                <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
-            </a>
-            <nav class="nav-links desktop-nav" aria-label="Main navigation">
-                <a href="#why">Why LoLo</a><a href="#how">How it works</a><a href="#earnings">Pay & visits</a><a href="#work">The work</a><a href="{{ route('faq') }}">FAQs</a>
-            </nav>
-            <details class="mobile-menu">
-                <summary aria-label="Open navigation menu">Menu</summary>
-                <nav aria-label="Mobile navigation">
-                    <a href="#why">Why LoLo</a><a href="#how">How it works</a><a href="#earnings">Pay & visits</a><a href="#work">The work</a><a href="#requirements">Trust & requirements</a><a href="{{ route('faq') }}">FAQs</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('login') }}">Sign in</a>
+        <header class="marketing-contact-header--sticky">
+            <x-marketing.phone-contact banner />
+            <div class="nav-shell">
+                <a class="brand" href="{{ route('landing') }}" aria-label="LoLo Care home">
+                    <img src="{{ asset('images/marketing/lolo/lolo-wordmark-evergreen.svg') }}" alt="LoLo Care" width="652" height="222">
+                </a>
+                <nav class="nav-links desktop-nav" aria-label="Main navigation">
+                    <a href="#why">Why LoLo</a><a href="#how">How it works</a><a href="#earnings">Pay & visits</a><a href="#work">The work</a><a href="{{ route('faq') }}">FAQs</a>
                 </nav>
-            </details>
-            <div class="nav-actions">
-                <a class="family-switch" href="{{ route('landing') }}">For families</a><a class="sign-in" href="{{ route('login') }}">Sign in</a><a class="button small" href="{{ route('caregiver.register') }}">Create profile</a>
+                <details class="mobile-menu">
+                    <summary aria-label="Open navigation menu">Menu</summary>
+                    <nav aria-label="Mobile navigation">
+                        <a href="#why">Why LoLo</a><a href="#how">How it works</a><a href="#earnings">Pay & visits</a><a href="#work">The work</a><a href="#requirements">Trust & requirements</a><a href="{{ route('faq') }}">FAQs</a><a href="{{ route('landing') }}">For families</a><a href="{{ route('login') }}">Sign in</a>
+                    </nav>
+                </details>
+                <div class="nav-actions">
+                    <a class="family-switch" href="{{ route('landing') }}">For families</a><a class="sign-in" href="{{ route('login') }}">Sign in</a><a class="button small" href="{{ route('caregiver.register') }}">Create profile</a>
+                </div>
             </div>
         </header>
 
@@ -283,6 +286,7 @@
                 <p class="eyebrow">Caregiver shifts on your schedule</p>
                 <h1 id="caregiver-hero-title">Meaningful care work, <em>on your terms.</em></h1>
                 <p class="lede">Choose a nearby shift, show up, tap Start in LoLo, provide thoughtful care, and tap Stop when the visit is done. We keep the timing, visit details, and payout status together.</p>
+                <x-marketing.phone-contact />
                 <div class="hero-actions"><a class="button" href="{{ route('caregiver.register') }}">Create your caregiver profile</a><a class="text-link" href="#shift-flow">See a shift from start to paid <span aria-hidden="true">↓</span></a></div>
                 <p class="reassurance">Choose every shift &nbsp;·&nbsp; Built-in visit timer &nbsp;·&nbsp; Payouts handled for you</p>
             </div>
