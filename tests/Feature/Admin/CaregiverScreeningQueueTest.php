@@ -429,7 +429,9 @@ class CaregiverScreeningQueueTest extends TestCase
         $this->assertSame('active', $event->payload['after']['status']);
     }
 
-    public function test_approve_and_next_completes_an_initial_screening_after_real_search(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    public function test_approve_and_next_completes_an_initial_screening_after_real_search(bool $hasAvailability): void
     {
         $case = $this->makeCase('initial', ['status' => 'under_review']);
         $this->prepareSearch($case);
@@ -441,7 +443,10 @@ class CaregiverScreeningQueueTest extends TestCase
         ]);
         $profile->skills()->attach(Skill::create(['name' => 'Companionship'])->id);
         $profile->languages()->attach(Language::create(['name' => 'English'])->id);
-        $profile->availabilities()->create(['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '17:00']);
+        if ($hasAvailability) {
+            $profile->availabilities()->create(['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '17:00']);
+        }
+        $this->assertSame($hasAvailability, $profile->marketplaceReadinessChecks()['availability']);
         $next = $this->makeCase('legacy', ['screening_legacy_access' => true]);
         $admin = User::factory()->create(['role' => 'admin']);
 
@@ -460,9 +465,12 @@ class CaregiverScreeningQueueTest extends TestCase
         $this->assertSame('approve', $case->fresh()->decision);
         $this->assertNull($case->fresh()->outcome);
         $this->assertSame('', $case->fresh()->note);
+        $this->assertNull($case->fresh()->open_profile_id);
         $this->assertSame('active', $profile->fresh()->status);
         $this->assertNotNull($profile->fresh()->screening_initial_approved_at);
+        $this->assertNotNull($profile->fresh()->background_check_verified_at);
         $this->assertNotNull($profile->fresh()->screening_next_due_at);
+        $this->assertSame($hasAvailability ? 1 : 0, $profile->availabilities()->count());
         $event = ScreeningAuditEvent::where('screening_case_id', $case->id)->where('event_type', 'screening_decided')->firstOrFail();
         $this->assertNull($event->payload['outcome']);
         $this->assertSame('approve', $event->payload['decision']);

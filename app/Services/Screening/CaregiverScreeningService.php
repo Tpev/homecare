@@ -186,8 +186,9 @@ class CaregiverScreeningService
                 $this->fail('A potential or confirmed match must reference a source candidate.');
             }
             // Existing accounts can finish screening even if their profile is incomplete.
+            // Saved time availability is optional for screening approval on every account.
             if ($decision === 'approve' && $profile->screening_legacy_at === null && ! $profile->screening_legacy_access
-                && collect($profile->marketplaceReadinessChecks())->except('screening')->contains(false)) {
+                && collect($profile->marketplaceReadinessChecks())->except(['screening', 'availability'])->contains(false)) {
                 $this->fail('Complete the required caregiver profile information before approval.');
             }
             $before = $this->accessSnapshot($profile);
