@@ -49,6 +49,7 @@
 
         <div class="hc-app-shell min-h-screen flex flex-col">
             <livewire:layout.navigation />
+            <x-partner-impersonation-banner />
 
             @if (isset($header))
                 <header class="border-b border-[#DED6CA]/80 bg-[rgba(255,253,250,0.92)] backdrop-blur">

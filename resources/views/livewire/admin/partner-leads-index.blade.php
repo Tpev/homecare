@@ -140,7 +140,7 @@
             </div>
         @endif
     </section>
-    <p class="alp-footnote">A lead requesting several services can appear in both Available and Sent. Sending a lead adds it to the partner’s account and uses one paid credit.</p>
+    <p class="alp-footnote">A lead requesting several services can appear in both Available and Sent. Sending a lead adds it to the partner’s account and uses one available credit.</p>
 
     @if($selectedLead)
         <div class="alp-drawer-layer" wire:key="partner-lead-drawer-{{ $selectedLead->id }}"
@@ -237,7 +237,7 @@
                         @elseif(!$selectedBlockedReason && $assignmentCategory !== '')
                             <form wire:submit="assignLead">
                                 <section class="alp-drawer-section" aria-labelledby="lead-partner-heading">
-                                    <div class="alp-step-heading"><span class="alp-step-number" aria-hidden="true">2</span><div><h3 id="lead-partner-heading">Choose a partner</h3><p>Approved accounts offering this service, with paid credits.</p></div></div>
+                                    <div class="alp-step-heading"><span class="alp-step-number" aria-hidden="true">2</span><div><h3 id="lead-partner-heading">Choose a partner</h3><p>Approved accounts offering this service, with available credits.</p></div></div>
                                     <div class="alp-field">
                                         <label for="assignment-partner-search">Find a partner</label>
                                         <input id="assignment-partner-search" type="search" wire:model.live.debounce.300ms="partnerSearch" maxlength="200" placeholder="Business name or coverage area">
@@ -249,7 +249,7 @@
                                                 <span class="alp-partner-content"><span class="alp-partner-heading"><strong>{{ $partner->business_name }}</strong><span class="alp-credit-badge">{{ number_format($partner->available_credits) }} {{ (int) $partner->available_credits === 1 ? 'credit' : 'credits' }}</span></span><span class="alp-partner-coverage">{{ $partner->coverageSummary() }}</span></span>
                                             </label>
                                         @empty
-                                            <div class="alp-partner-empty"><strong>{{ $partnerSearch !== '' ? 'No partners match your search' : 'No eligible partner yet' }}</strong><p>{{ $partnerSearch !== '' ? 'Try another business name or coverage area.' : 'A partner needs an approved account, this service on their profile, and available paid credits.' }}</p><a href="{{ route('admin.partners.index') }}" class="alp-inline-link">View partner directory <span aria-hidden="true">↗</span></a></div>
+                                            <div class="alp-partner-empty"><strong>{{ $partnerSearch !== '' ? 'No partners match your search' : 'No eligible partner yet' }}</strong><p>{{ $partnerSearch !== '' ? 'Try another business name or coverage area.' : 'A partner needs an approved account, this service on their profile, and available credits.' }}</p><a href="{{ route('admin.partners.index') }}" class="alp-inline-link">View partner directory <span aria-hidden="true">↗</span></a></div>
                                         @endforelse
                                     </div>
                                     @if($partnerChoicesTruncated)
@@ -260,7 +260,7 @@
                                 @if($selectedPartner)
                                     <section class="alp-drawer-section" aria-labelledby="lead-confirm-heading">
                                         <div class="alp-step-heading"><span class="alp-step-number" aria-hidden="true">3</span><div><h3 id="lead-confirm-heading">Review &amp; send</h3><p>Confirm this introduction is ready to share.</p></div></div>
-                                        <div class="alp-send-summary"><span>Send to</span><strong>{{ $selectedPartner->business_name }}</strong><span>{{ $categoryOptions[$assignmentCategory] ?? $assignmentCategory }}</span><div><span>Paid credits</span><strong>{{ number_format($selectedPartnerCredits) }} → {{ number_format(max(0, $selectedPartnerCredits - 1)) }}</strong></div></div>
+                                        <div class="alp-send-summary"><span>Send to</span><strong>{{ $selectedPartner->business_name }}</strong><span>{{ $categoryOptions[$assignmentCategory] ?? $assignmentCategory }}</span><div><span>Available credits</span><strong>{{ number_format($selectedPartnerCredits) }} → {{ number_format(max(0, $selectedPartnerCredits - 1)) }}</strong></div></div>
                                         <div class="alp-coverage-review"><strong>Check their coverage</strong><p>{{ $selectedPartner->coverageSummary() }}</p></div>
                                         <label class="alp-confirmation"><input type="checkbox" wire:model="sharingConfirmed"><span>I confirmed this contact agreed to share their contact details and this service request with {{ $selectedPartner->business_name }}.</span></label>
                                         <label class="alp-confirmation"><input type="checkbox" wire:model="geographyConfirmed"><span>I checked the contact’s location and confirmed this partner covers it.</span></label>

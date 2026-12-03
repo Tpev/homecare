@@ -65,7 +65,7 @@ class PartnerProfile extends Model
 
     public function remainingLeadCredits(): int
     {
-        return (int) $this->leadCredits()->whereNull('suspended_at')
+        return (int) $this->leadCredits()->usable()
             ->selectRaw('COALESCE(SUM(quantity - used_quantity), 0) AS remaining')
             ->value('remaining');
     }

@@ -18,6 +18,10 @@
         </div>
     </header>
 
+    @if(session('partnerImpersonationEnded'))
+        <p role="status" class="mt-5 rounded-xl border border-[#D5DFD0] bg-[#E6F1E8] px-4 py-3 text-sm text-[#28553B]">{{ session('partnerImpersonationEnded') }}</p>
+    @endif
+
     <div class="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="All partner counts">
         @foreach(['all' => 'All partners', ...$statusOptions] as $value => $label)
             <button type="button" wire:click="$set('status', '{{ $value }}')" aria-pressed="{{ $status === $value ? 'true' : 'false' }}" class="rounded-2xl border px-4 py-4 text-left transition focus:outline-none focus:ring-2 focus:ring-[#23483F] focus:ring-offset-2 {{ $status === $value ? 'border-[#23483F] bg-[#EAF0E9]' : 'border-[#E3D6C5] bg-white/80 hover:border-[#93A99D]' }}">
@@ -106,6 +110,71 @@
                     <button type="button" wire:click="closePartner" aria-label="Close partner profile" class="flex size-10 shrink-0 items-center justify-center rounded-full border border-[#E3D6C5] text-xl text-[#66746D] hover:bg-[#F4F1EA] focus:outline-none focus:ring-2 focus:ring-[#23483F]">&times;</button>
                 </div>
                 <div class="space-y-6 p-5 sm:p-6">
+                    <section aria-label="Partner account access" class="rounded-xl border border-[#D5DFD0] bg-[#F0F5EA] p-4">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E1EAD9] text-[#45633D]" aria-hidden="true"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M4 12h11m-4-4 4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                            <div class="min-w-0"><h3 class="text-sm font-semibold text-[#23483F]">Open their workspace</h3><p class="mt-1 text-xs leading-5 text-[#66746D]">See this partner’s dashboard, leads and billing. A banner lets you return to admin.</p></div>
+                        </div>
+                        @if($canImpersonatePartner)
+                            <form method="POST" action="{{ route('admin.partners.impersonate', $selectedPartner->id) }}" data-partner-session-handoff class="mt-3">
+                                @csrf
+                                <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-[#809775] bg-white/80 px-4 py-2.5 text-sm font-semibold text-[#23483F] transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#23483F] focus:ring-offset-2">Sign in as partner <span aria-hidden="true">&rarr;</span></button>
+                            </form>
+                        @else
+                            <p class="mt-3 text-xs leading-5 text-[#66746D]">Sign-in is unavailable because this partner’s account is not active.</p>
+                        @endif
+                    </section>
+                    <section aria-labelledby="partner-credit-title" class="rounded-xl border border-[#E3D6C5] bg-white p-4 sm:p-5">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div><p class="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8A705C]">Admin grant</p><h3 id="partner-credit-title" class="mt-1 text-xl font-semibold text-[#23483F]">Lead credits</h3></div>
+                            <div class="text-right"><strong class="block text-2xl font-semibold tabular-nums text-[#23483F]">{{ number_format($availableLeadCredits) }}</strong><span class="text-[11px] text-[#66746D]">available credits</span></div>
+                        </div>
+                        <p class="mt-2 text-xs leading-5 text-[#66746D]">Add credits for a trial, adjustment or agreed allocation. No charge or invoice is created.</p>
+                        @if(session('partnerCreditsGranted'))
+                            <p role="status" class="mt-4 rounded-xl bg-[#E6F1E8] px-3 py-2 text-sm text-[#28553B]">{{ session('partnerCreditsGranted') }}</p>
+                        @endif
+                        @if($canGrantLeadCredits)
+                        <form wire:submit="grantLeadCredits" class="mt-4 space-y-4">
+                            <div>
+                                <label for="partner-credit-quantity" class="mb-2 block text-sm font-semibold text-[#23483F]">Credits to add</label>
+                                <input id="partner-credit-quantity" type="number" wire:model="creditQuantity" min="1" max="100000" step="1" required inputmode="numeric" class="min-h-11 w-full rounded-xl border-[#D9CEC0] bg-[#FFFDFA] text-sm focus:border-[#23483F] focus:ring-[#23483F]">
+                                <x-input-error :messages="$errors->get('creditQuantity')" class="mt-2" />
+                            </div>
+                            <div>
+                                <label for="partner-credit-reason" class="mb-2 block text-sm font-semibold text-[#23483F]">Internal reason</label>
+                                <textarea id="partner-credit-reason" wire:model="creditReason" rows="3" maxlength="1000" required placeholder="For example: 25 introductory credits agreed with the partner" aria-describedby="partner-credit-reason-help" class="w-full rounded-xl border-[#D9CEC0] bg-[#FFFDFA] text-sm placeholder:text-[#7A847D] focus:border-[#23483F] focus:ring-[#23483F]"></textarea>
+                                <p id="partner-credit-reason-help" class="mt-1 text-xs leading-5 text-[#66746D]">Recorded with your name and the date. Visible only to admins.</p>
+                                <x-input-error :messages="$errors->get('creditReason')" class="mt-2" />
+                            </div>
+                            @if($errors->has('creditGrant'))
+                                <div role="alert" class="rounded-xl bg-[#FFF0DE] px-3 py-2 text-sm text-[#8A5425]">{{ $errors->first('creditGrant') }}</div>
+                            @endif
+                            <button type="submit" wire:loading.attr="disabled" wire:target="grantLeadCredits" class="inline-flex min-h-11 w-full items-center justify-center gap-3 rounded-xl bg-[#23483F] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#19392F] focus:outline-none focus:ring-2 focus:ring-[#23483F] focus:ring-offset-2 disabled:opacity-60">
+                                <span wire:loading.remove wire:target="grantLeadCredits">Add lead credits <span aria-hidden="true">+</span></span>
+                                <span wire:loading wire:target="grantLeadCredits">Adding credits...</span>
+                            </button>
+                        </form>
+                        @else
+                            <p class="mt-4 rounded-xl bg-[#F4F1EA] p-3 text-xs leading-5 text-[#66746D]">Credits can be added when this partner’s account is active.</p>
+                        @endif
+                        @if($manualCreditGrants->isNotEmpty())
+                            <details class="mt-5 border-t border-[#E8DED1] pt-4">
+                                <summary class="cursor-pointer text-xs font-semibold text-[#23483F] focus:outline-none focus:ring-2 focus:ring-[#23483F] focus:ring-offset-2">Recent manual grants</summary>
+                                <ol class="mt-3 space-y-3" aria-label="Manual lead credit history">
+                                    @foreach($manualCreditGrants as $grant)
+                                        <li wire:key="partner-credit-grant-{{ $grant->id }}" class="rounded-xl border border-[#E8DED1] bg-[#FAF8F2] p-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-sm tabular-nums text-[#28553B]">+{{ number_format($grant->quantity) }} {{ (int) $grant->quantity === 1 ? 'credit' : 'credits' }}</strong><time class="text-[11px] text-[#66746D]" datetime="{{ $grant->granted_at?->toIso8601String() }}">{{ $grant->granted_at?->format('M j, Y · g:i a') }}</time></div>
+                                            <p class="mt-1 break-words text-xs text-[#66746D]">{{ $grant->adminGrantedBy?->name ?: 'Former admin' }} · {{ number_format($grant->used_quantity) }} used</p>
+                                            <p class="mt-2 whitespace-pre-line break-words text-xs leading-5 text-[#56665D]">{{ $grant->grant_reason }}</p>
+                                        </li>
+                                    @endforeach
+                                </ol>
+                                @if($manualCreditGrants->count() === 20)
+                                    <p class="mt-3 text-xs text-[#66746D]">Showing the 20 most recent manual grants.</p>
+                                @endif
+                            </details>
+                        @endif
+                    </section>
                     @if($selectedPartner->description)
                         <p class="whitespace-pre-line break-words text-sm leading-6 text-[#56665D]">{{ $selectedPartner->description }}</p>
                     @endif
@@ -153,12 +222,12 @@
                             <h3 id="partner-delivery-title" class="text-xl font-semibold text-[#23483F]">Send a lead</h3>
                             <span class="rounded-full bg-[#EAF0E9] px-3 py-1 text-xs font-semibold text-[#23483F]">{{ number_format($availableLeadCredits) }} {{ $availableLeadCredits === 1 ? 'credit' : 'credits' }} available</span>
                         </div>
-                        <p class="mt-2 text-sm leading-6 text-[#66746D]">Each contact can be sent to one partner per service. Sending a lead uses one paid credit.</p>
+                        <p class="mt-2 text-sm leading-6 text-[#66746D]">Each contact can be sent to one partner per service. Sending a lead uses one available credit.</p>
                         @if(session('partnerLeadSent'))<p role="status" class="mt-3 rounded-xl bg-[#E6F1E8] px-3 py-2 text-sm text-[#28553B]">{{ session('partnerLeadSent') }}</p>@endif
                         @if($selectedPartner->status !== 'approved')
                             <p class="mt-4 rounded-xl bg-[#F4F1EA] p-3 text-sm text-[#66746D]">Approve this partner and save their status before sending leads.</p>
                         @elseif($availableLeadCredits < 1)
-                            <p class="mt-4 rounded-xl bg-[#F4F1EA] p-3 text-sm text-[#66746D]">This partner needs available paid credits before you can send a lead.</p>
+                            <p class="mt-4 rounded-xl bg-[#F4F1EA] p-3 text-sm text-[#66746D]">This partner needs available credits before you can send a lead.</p>
                         @else
                             <form wire:submit="assignLead" class="mt-4 space-y-4">
                                 @if(!$selectedAssignmentLead)

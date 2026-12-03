@@ -170,11 +170,11 @@ class PartnerLeadsIndex extends Component
         return PartnerProfile::query()->where('status', PartnerProfile::STATUS_APPROVED)
             ->whereJsonContains('categories', $this->assignmentCategory)
             ->whereHas('user', fn (Builder $query) => StaffAccess::allowed($query)->where('role', 'partner'))
-            ->whereHas('leadCredits', fn (Builder $query) => $query->available()->whereNotNull('paid_at'))
+            ->whereHas('leadCredits', fn (Builder $query) => $query->usable())
             ->addSelect(['available_credits' => PartnerLeadCredit::query()
                 ->selectRaw('COALESCE(SUM(quantity - used_quantity), 0)')
                 ->whereColumn('partner_profile_id', 'partner_profiles.id')
-                ->available()->whereNotNull('paid_at')]);
+                ->usable()]);
     }
 
     private function resetSelection(): void

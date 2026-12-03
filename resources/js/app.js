@@ -2,6 +2,7 @@ import './bootstrap';
 import './google-appointment-booking';
 import './support-chat';
 import './customer-onboarding';
+import './partner-session-handoff';
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('contentEditor', (params) => ({

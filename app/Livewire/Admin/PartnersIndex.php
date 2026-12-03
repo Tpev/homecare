@@ -5,11 +5,14 @@ namespace App\Livewire\Admin;
 use App\Models\Lead;
 use App\Models\PartnerLeadCredit;
 use App\Models\PartnerProfile;
+use App\Services\Partners\PartnerCreditGrantService;
 use App\Services\Partners\PartnerLeadService;
 use App\Support\PartnerOptions;
 use App\Support\StaffAccess;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -35,6 +38,13 @@ class PartnersIndex extends Component
 
     public string $internalNotes = '';
 
+    public string $creditQuantity = '25';
+
+    public string $creditReason = '';
+
+    #[Locked]
+    public string $creditRequestKey = '';
+
     public string $leadSearch = '';
 
     #[Locked]
@@ -56,6 +66,13 @@ class PartnersIndex extends Component
     public function boot(): void
     {
         $this->authorizeAdmin();
+    }
+
+    public function mount(): void
+    {
+        if (request()->integer('partner') > 0) {
+            $this->selectPartner(request()->integer('partner'));
+        }
     }
 
     public function updated(string $property): void
@@ -82,6 +99,7 @@ class PartnersIndex extends Component
         $this->selectedId = $partner->id;
         $this->partnerStatus = $partner->status;
         $this->internalNotes = $partner->internal_notes ?? '';
+        $this->resetCreditGrant();
         $this->resetAssignment();
         $this->resetValidation();
         session()->forget('partnerSaved');
@@ -92,6 +110,7 @@ class PartnersIndex extends Component
     {
         $this->authorizeAdmin();
         $this->selectedId = null;
+        $this->resetCreditGrant();
         $this->resetAssignment();
         $this->resetValidation();
     }
@@ -111,6 +130,41 @@ class PartnersIndex extends Component
         $partner->save();
 
         session()->flash('partnerSaved', 'Partner status and notes saved.');
+    }
+
+    public function grantLeadCredits(): void
+    {
+        $this->authorizeAdmin();
+        abort_unless($this->selectedId !== null, 404);
+        $this->creditReason = trim($this->creditReason);
+        $validated = $this->validate([
+            'creditQuantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            'creditReason' => ['required', 'string', 'max:1000'],
+        ], [], ['creditQuantity' => 'number of credits', 'creditReason' => 'reason']);
+        $partner = PartnerProfile::query()->findOrFail($this->selectedId);
+        try {
+            $grant = app(PartnerCreditGrantService::class)->grant(
+                $partner, auth()->user(), (int) $validated['creditQuantity'],
+                $validated['creditReason'], $this->creditRequestKey,
+            );
+        } catch (ValidationException $exception) {
+            $fields = ['quantity' => 'creditQuantity', 'reason' => 'creditReason', 'requestKey' => 'creditGrant', 'grant' => 'creditGrant'];
+            $errors = [];
+            foreach ($exception->errors() as $field => $messages) {
+                $errors[$fields[$field] ?? 'creditGrant'] = $messages;
+            }
+            throw ValidationException::withMessages($errors);
+        }
+        $this->resetCreditGrant();
+        $this->resetValidation();
+        session()->flash('partnerCreditsGranted', number_format($grant->quantity).' lead credits added to '.$partner->business_name.'. No charge or invoice created.');
+    }
+
+    private function resetCreditGrant(): void
+    {
+        $this->reset('creditQuantity', 'creditReason');
+        $this->creditRequestKey = (string) Str::uuid();
+        session()->forget('partnerCreditsGranted');
     }
 
     public function selectAssignmentLead(int $id): void
@@ -202,9 +256,14 @@ class PartnersIndex extends Component
         $assignmentCategories = $selectedLead ? array_intersect_key(PartnerOptions::categories(), array_flip(array_intersect(
             app(PartnerLeadService::class)->categoriesFor($selectedLead), $selectedPartner->categories ?? [],
         ))) : [];
-        $availableLeadCredits = $selectedPartner ? PartnerLeadCredit::query()->available()
-            ->where('partner_profile_id', $selectedPartner->id)->whereNotNull('paid_at')
+        $availableLeadCredits = $selectedPartner ? PartnerLeadCredit::query()->usable()
+            ->where('partner_profile_id', $selectedPartner->id)
             ->selectRaw('COALESCE(SUM(quantity - used_quantity), 0) as remaining')->value('remaining') : 0;
+        $partnerUser = $selectedPartner?->user;
+        $canManagePartnerAccount = $partnerUser?->role === 'partner' && StaffAccess::allowsUser($partnerUser)
+            && ! $partnerUser->isAdministrator();
+        $manualCreditGrants = $selectedPartner ? $selectedPartner->leadCredits()->where('source', 'manual')
+            ->with('adminGrantedBy:id,name')->latest('granted_at')->latest('id')->limit(20)->get() : collect();
 
         return view('livewire.admin.partners-index', [
             'partners' => $query->orderByDesc('submitted_at')->orderByDesc('id')->paginate(12),
@@ -213,6 +272,9 @@ class PartnersIndex extends Component
             'leadResults' => $leadResults,
             'assignmentCategories' => $assignmentCategories,
             'availableLeadCredits' => (int) $availableLeadCredits,
+            'manualCreditGrants' => $manualCreditGrants,
+            'canImpersonatePartner' => $canManagePartnerAccount,
+            'canGrantLeadCredits' => $canManagePartnerAccount,
             'counts' => $counts,
             'totalPartners' => $counts->sum(),
             'categoryOptions' => PartnerOptions::categories(),

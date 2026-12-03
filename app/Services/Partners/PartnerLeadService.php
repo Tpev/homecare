@@ -67,10 +67,10 @@ class PartnerLeadService
                     throw ValidationException::withMessages(['assignment' => 'This contact has already been sent to a partner for this service.']);
                 }
 
-                $credit = PartnerLeadCredit::query()->available()->where('partner_profile_id', $partner->id)
-                    ->whereNotNull('paid_at')->orderBy('paid_at')->orderBy('id')->lockForUpdate()->first();
+                $credit = PartnerLeadCredit::query()->usable()->where('partner_profile_id', $partner->id)
+                    ->orderByRaw('COALESCE(paid_at, granted_at)')->orderBy('id')->lockForUpdate()->first();
                 if (! $credit) {
-                    throw ValidationException::withMessages(['assignment' => 'This partner has no available paid lead credits.']);
+                    throw ValidationException::withMessages(['assignment' => 'This partner has no available lead credits.']);
                 }
                 $now = now();
                 $delivery = PartnerLead::create([

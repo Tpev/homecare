@@ -179,6 +179,8 @@ Route::middleware(['web', 'auth', 'admin.email'])
     ->group(function () {
         Route::get('/ai-support', AiSupportOverview::class)->name('ai-support.index');
         Route::get('/partners', \App\Livewire\Admin\PartnersIndex::class)->name('partners.index');
+        Route::post('/partners/{partner}/impersonate', [\App\Http\Controllers\Admin\PartnerImpersonationController::class, 'start'])
+            ->whereNumber('partner')->middleware('throttle:20,1')->name('partners.impersonate');
         Route::get('/partner-leads', \App\Livewire\Admin\PartnerLeadsIndex::class)->name('partner-leads.index');
         Route::get('/ai-support/pilots', AiSupportPilotsIndex::class)->name('ai-support.pilots.index');
         Route::get('/ai-support/knowledge', AiSupportKnowledgeIndex::class)->name('ai-support.knowledge.index');
@@ -345,6 +347,9 @@ Route::middleware(['auth', \App\Http\Middleware\EnsurePartnerRole::class])
             ->middleware('throttle:12,1')->name('billing.cancel');
         Route::get('/profile', \App\Livewire\Partner\ProfileEditor::class)->name('profile.edit');
     });
+
+Route::post('/partner/impersonation/leave', [\App\Http\Controllers\Admin\PartnerImpersonationController::class, 'stop'])
+    ->middleware('auth')->name('partner.impersonation.leave');
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/caregiver/certifications/{certification}/document', CaregiverCertificationDocumentController::class)

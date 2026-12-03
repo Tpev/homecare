@@ -10,10 +10,13 @@ class PartnerLeadCredit extends Model
 {
     protected $guarded = ['id'];
 
+    protected $attributes = ['source' => 'stripe'];
+
     protected function casts(): array
     {
         return ['quantity' => 'integer', 'used_quantity' => 'integer', 'amount_cents' => 'integer',
-            'period_start' => 'datetime', 'period_end' => 'datetime', 'paid_at' => 'datetime', 'suspended_at' => 'datetime'];
+            'period_start' => 'datetime', 'period_end' => 'datetime', 'paid_at' => 'datetime', 'suspended_at' => 'datetime',
+            'granted_at' => 'datetime'];
     }
 
     public function partnerProfile(): BelongsTo
@@ -29,6 +32,21 @@ class PartnerLeadCredit extends Model
     public function scopeAvailable(Builder $query): void
     {
         $query->whereNull('suspended_at')->whereColumn('used_quantity', '<', 'quantity');
+    }
+
+    public function adminGrantedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'granted_by_user_id');
+    }
+
+    /** A paid purchase or an explicitly recorded manual grant can fund delivery. */
+    public function scopeUsable(Builder $query): void
+    {
+        $query->available()->where(function (Builder $query): void {
+            $query->where(fn (Builder $paid) => $paid->where('source', 'stripe')->whereNotNull('paid_at'))
+                ->orWhere(fn (Builder $manual) => $manual->where('source', 'manual')
+                    ->whereNotNull('granted_at')->whereNotNull('manual_grant_key'));
+        });
     }
 
     public function remainingQuantity(): int

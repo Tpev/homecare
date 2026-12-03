@@ -520,6 +520,22 @@ prepaid_compatibility_files_for_version() {
   if (( version >= 3 )); then caregiver_pay_compatibility_files; fi
   if (( version >= 4 )); then manual_reconciliation_compatibility_files; fi
   if (( version >= 4 )); then partner_crm_compatibility_files; fi
+  if (( version >= 4 )); then partner_account_tools_compatibility_files; fi
+}
+
+partner_account_tools_compatibility_files() {
+  cat <<'FILES'
+bootstrap/app.php
+app/Services/Partners/PartnerCreditGrantService.php
+database/migrations/2026_12_04_000100_add_manual_partner_lead_credits.php
+app/Services/Admin/PartnerImpersonation.php
+app/Livewire/Actions/Logout.php
+app/Http/Middleware/EnsurePartnerImpersonation.php
+app/Http/Controllers/Admin/PartnerImpersonationController.php
+resources/views/components/partner-impersonation-banner.blade.php
+resources/js/app.js
+resources/js/partner-session-handoff.js
+FILES
 }
 
 partner_crm_compatibility_files() {

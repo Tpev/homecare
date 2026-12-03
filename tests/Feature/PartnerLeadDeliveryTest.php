@@ -133,8 +133,7 @@ class PartnerLeadDeliveryTest extends TestCase
     public function test_category_mapping_handles_imported_lists_and_only_recognized_requests(): void
     {
         $service = app(PartnerLeadService::class);
-        $lead = new Lead(['data' => ['raw_payload' => ['additional_services' =>
-            'Meal delivery, Home safety improvements (ramps, grab bars, stair lifts), Pharmacy pickup or delivery;Estate planning & wills',
+        $lead = new Lead(['data' => ['raw_payload' => ['additional_services' => 'Meal delivery, Home safety improvements (ramps, grab bars, stair lifts), Pharmacy pickup or delivery;Estate planning & wills',
         ]]]);
         $this->assertSame(['meal_delivery', 'home_safety', 'pharmacy_delivery', 'estate_planning'], $service->categoriesFor($lead));
         $lead->data = ['care_preferences' => ['additional_services' => ['meal_delivery', 'Not interested', 'Other services']]];
@@ -200,9 +199,9 @@ class PartnerLeadDeliveryTest extends TestCase
     {
         $partner = $this->partner();
         $lead = $this->lead();
-        $this->assertRejected(fn () => $this->send($partner, $lead), 'no available paid lead credits');
+        $this->assertRejected(fn () => $this->send($partner, $lead), 'no available lead credits');
         $other = $this->credit($this->partner());
-        $this->assertRejected(fn () => $this->send($partner, $lead), 'no available paid lead credits');
+        $this->assertRejected(fn () => $this->send($partner, $lead), 'no available lead credits');
         $suspended = $this->credit($partner, ['paid_at' => now()->subDays(5), 'suspended_at' => now()]);
         $spent = $this->credit($partner, ['paid_at' => now()->subDays(4), 'used_quantity' => 25]);
         $oldest = $this->credit($partner, ['paid_at' => now()->subDays(3), 'used_quantity' => 24]);
