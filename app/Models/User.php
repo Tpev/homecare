@@ -123,7 +123,13 @@ class User extends Authenticatable
 
     public function canAccessCareRequests(): bool
     {
-        return $this->access_revoked_at === null && in_array($this->role, ['admin', 'customer_success'], true);
+        return $this->access_revoked_at === null
+            && (in_array($this->role, ['admin', 'customer_success'], true)
+                || ($this->role === 'sdr' && in_array(
+                    strtolower(trim((string) $this->email)),
+                    config('marketplace.care_request_staff_emails', []),
+                    true,
+                )));
     }
 
     public function canViewAiSupportPilot(): bool

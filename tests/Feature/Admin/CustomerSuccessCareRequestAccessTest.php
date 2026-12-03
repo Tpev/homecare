@@ -15,9 +15,10 @@ class CustomerSuccessCareRequestAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_customer_success_can_open_requests_from_navigation_and_manage_them(): void
+    #[DataProvider('customerSuccessAccounts')]
+    public function test_customer_success_can_open_requests_from_navigation_and_manage_them(array $attributes): void
     {
-        $staff = User::factory()->create(['role' => 'customer_success']);
+        $staff = User::factory()->create($attributes);
         $request = $this->createRequest();
 
         $this->actingAs($staff)->get(route('customer-care.index'))
@@ -43,6 +44,36 @@ class CustomerSuccessCareRequestAccessTest extends TestCase
         foreach (['admin.users.index', 'admin.payments.ops', 'admin.requests.record-past'] as $route) {
             $this->get(route($route))->assertForbidden();
         }
+        $this->assertSame($attributes['role'], $staff->fresh()->role);
+        if ($attributes['role'] === 'sdr') {
+            $this->assertTrue($staff->canAccessCrm());
+            $this->assertTrue($staff->canAccessCaregiverCrm());
+        }
+    }
+
+    public static function customerSuccessAccounts(): array
+    {
+        return [
+            'Customer Success role' => [['role' => 'customer_success']],
+            'Existing Customer Success login' => [['role' => 'sdr', 'email' => 'customer-success@carelolo.com']],
+        ];
+    }
+
+    public function test_named_customer_success_login_still_requires_an_active_staff_role(): void
+    {
+        $staff = User::factory()->create(['role' => 'sdr', 'email' => 'customer-success@carelolo.com']);
+        $request = $this->createRequest();
+
+        foreach (['family', 'caregiver', 'sales', 'partner', 'offboarded'] as $role) {
+            $staff->update(['role' => $role]);
+            $this->assertFalse($staff->canAccessCareRequests());
+            $this->actingAs($staff)->get(route('admin.requests.index'))->assertForbidden();
+            Livewire::actingAs($staff)->test(CareRequestShow::class, ['careRequest' => $request])->assertForbidden();
+        }
+
+        $staff->forceFill(['role' => 'sdr', 'access_revoked_at' => now()])->save();
+        $this->assertFalse($staff->canAccessCareRequests());
+        Livewire::actingAs($staff)->test(CareRequestShow::class, ['careRequest' => $request])->assertForbidden();
     }
 
     #[DataProvider('excludedRoles')]

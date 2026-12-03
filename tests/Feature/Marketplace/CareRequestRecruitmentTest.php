@@ -57,9 +57,10 @@ class CareRequestRecruitmentTest extends TestCase
         $this->assertDatabaseCount('care_request_invitations', 0);
     }
 
-    public function test_customer_success_can_recruit_for_customer_managed_requests(): void
+    #[DataProvider('customerSuccessAccounts')]
+    public function test_customer_success_can_recruit_for_customer_managed_requests(array $attributes): void
     {
-        $staff = User::factory()->create(['role' => 'customer_success']);
+        $staff = User::factory()->create($attributes);
         $request = $this->request();
         $caregiver = $this->caregiver();
         $service = app(CareRequestRecruitmentService::class);
@@ -70,6 +71,14 @@ class CareRequestRecruitmentTest extends TestCase
 
         $this->assertSame('sent', $recruitment->fresh()->status);
         Notification::assertSentToTimes($caregiver, MarketplaceEventNotification::class, 1);
+    }
+
+    public static function customerSuccessAccounts(): array
+    {
+        return [
+            [['role' => 'customer_success']],
+            [['role' => 'sdr', 'email' => 'customer-success@carelolo.com']],
+        ];
     }
 
     public function test_stale_admin_role_is_reauthorized_at_enqueue(): void

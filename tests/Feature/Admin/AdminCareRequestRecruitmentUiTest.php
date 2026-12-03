@@ -28,9 +28,9 @@ class AdminCareRequestRecruitmentUiTest extends TestCase
     }
 
     #[DataProvider('requestStaffRoles')]
-    public function test_staff_searches_selects_and_queues_emails_without_preview_or_family_invitation(string $role): void
+    public function test_staff_searches_selects_and_queues_emails_without_preview_or_family_invitation(array $attributes): void
     {
-        $admin = User::factory()->create(['role' => $role]);
+        $admin = User::factory()->create($attributes);
         $request = $this->createRequest();
         $caregiver = $this->createCaregiver('Sarah Selected');
         $this->createCaregiver('Other Caregiver');
@@ -67,7 +67,11 @@ class AdminCareRequestRecruitmentUiTest extends TestCase
 
     public static function requestStaffRoles(): array
     {
-        return [['admin'], ['customer_success']];
+        return [
+            [['role' => 'admin']],
+            [['role' => 'customer_success']],
+            [['role' => 'sdr', 'email' => 'customer-success@carelolo.com']],
+        ];
     }
 
     public function test_bulk_selection_caps_at_one_hundred_and_keeps_selections_across_pages_and_searches(): void

@@ -3,6 +3,10 @@
 return [
     'family_estimate_hourly_rate' => 30.00,
     'caregiver_prelaunch_mode' => filter_var(env('MARKETPLACE_CAREGIVER_PRELAUNCH_MODE', false), FILTER_VALIDATE_BOOL),
+    // This Customer Success login retains its SDR role for existing CRM access.
+    'care_request_staff_emails' => [
+        'customer-success@carelolo.com',
+    ],
     // Manual discovery exclusions. Profiles and existing care relationships remain available.
     'caregiver_discovery_excluded_slugs' => [
         'charles-petrini-poli-17',
