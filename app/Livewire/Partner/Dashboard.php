@@ -4,6 +4,7 @@ namespace App\Livewire\Partner;
 
 use App\Models\PartnerProfile;
 use App\Services\Partners\PartnerBillingService;
+use App\Services\Partners\PartnerCrmSummary;
 use App\Support\StaffAccess;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -27,8 +28,9 @@ class Dashboard extends Component
         return view('livewire.partner.dashboard', [
             'profile' => $profile,
             'remainingCredits' => $profile->remainingLeadCredits(),
-            'deliveredCount' => $profile->leads()->count(),
-            'latestLeads' => $profile->leads()->latest('assigned_at')->latest('id')->limit(5)->get(),
+            'deliveredCount' => $profile->leads()->delivered()->count(),
+            'latestLeads' => $profile->leads()->delivered()->latest('assigned_at')->latest('id')->limit(5)->get(),
+            'crmStats' => app(PartnerCrmSummary::class)->for($profile),
             'subscription' => $subscription,
             'hasSubscription' => $subscription?->blocksNewCheckout() ?? false,
             'canPurchase' => $profile->status === PartnerProfile::STATUS_APPROVED,

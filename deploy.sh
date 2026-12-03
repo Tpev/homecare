@@ -519,6 +519,15 @@ prepaid_compatibility_files_for_version() {
   if (( version >= 2 )); then prepaid_wallet_compatibility_files; fi
   if (( version >= 3 )); then caregiver_pay_compatibility_files; fi
   if (( version >= 4 )); then manual_reconciliation_compatibility_files; fi
+  if (( version >= 4 )); then partner_crm_compatibility_files; fi
+}
+
+partner_crm_compatibility_files() {
+  cat <<'FILES'
+app/Support/PartnerCrmOptions.php
+app/Models/PartnerLeadActivity.php
+database/migrations/2026_12_03_000100_add_partner_lead_crm.php
+FILES
 }
 
 manual_reconciliation_compatibility_files() {

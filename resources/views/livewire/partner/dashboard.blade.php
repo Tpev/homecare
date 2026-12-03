@@ -44,12 +44,26 @@
             <div class="pw-balance-footer"><div><strong>{{ number_format($deliveredCount) }}</strong><span>Leads delivered</span></div><div><strong>{{ count($profile->categories ?? []) }}</strong><span>Service categories</span></div></div>
         </div>
     </section>
+    <section class="pcrm-stats" aria-label="Your sales pipeline">
+        @foreach([
+            'new' => ['New leads', 'Ready for a first conversation', ['status' => 'new']],
+            'active' => ['Active conversations', 'All open opportunities', ['view' => 'board', 'status' => 'active']],
+            'due' => ['Follow-ups due', 'Today and overdue', ['followup' => 'due']],
+            'won' => ['Won leads', 'Your successful conversations', ['status' => 'won']],
+        ] as $key => [$label, $caption, $filters])
+            <a href="{{ route('partner.leads.index', $filters) }}" wire:navigate class="pcrm-stat {{ $key === 'due' ? 'pcrm-stat--due' : ($key === 'won' ? 'pcrm-stat--won' : '') }}">
+                <span class="pcrm-stat-label">{{ $label }}</span>
+                <strong>{{ number_format($crmStats[$key]) }}</strong>
+                <span class="pcrm-stat-caption">{{ $caption }}</span>
+            </a>
+        @endforeach
+    </section>
     <div class="pw-columns">
         <section class="pw-panel" aria-labelledby="latest-leads-heading">
             <div class="pw-panel-head"><div><h2 id="latest-leads-heading" class="pw-panel-title">Latest leads</h2><p class="pw-panel-caption">Your most recent introductions from LoLo.</p></div><a href="{{ route('partner.leads.index') }}" wire:navigate class="pw-link">View all <span aria-hidden="true">→</span></a></div>
 
 @forelse ($latestLeads as $lead)
-                <a href="{{ route('partner.leads.index') }}#lead-{{ $lead->id }}" wire:navigate class="pw-lead-row">
+                <a href="{{ route('partner.leads.index', ['lead' => $lead->id]) }}" wire:navigate class="pw-lead-row">
                     <span class="pw-avatar" aria-hidden="true">{{ collect(preg_split('/\s+/', trim($lead->contact_name)))->filter()->take(2)->map(fn($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('') }}</span>
                     <div class="pw-lead-main"><p class="pw-lead-name">{{ $lead->contact_name }}</p><p class="pw-lead-meta">{{ $lead->categoryLabel() }}<br>{{ $lead->location ?: $lead->zip }}</p></div>
                     <p class="pw-lead-date"><span>Delivered</span>{{ $lead->assigned_at?->format('M j') }}</p>

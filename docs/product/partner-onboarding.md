@@ -20,6 +20,18 @@ Choose **Review lead** or a service chip to open the delivery panel. Previously 
 
 Availability uses durable identity claims, including historical CRM merge identities. A deleted delivery snapshot never makes the category available again. Contact restrictions, invalid contact details and unsupported service requests remain visible but cannot be sent. Historical imported answer formats are parsed before pagination so service filters do not silently omit matching leads. This view adds no new database schema and does not change existing lead answers.
 
+## Partner CRM
+
+The **My leads** workspace (`/partner/leads`) combines LoLo introductions and contacts a partner adds themselves. List and kanban views share search, service, source, sales-stage and follow-up filters. Each delivered service is a separate opportunity, with fixed stages **New**, **Contacted**, **In progress**, **Won** and **Lost**. The board supports drag and drop and a status dropdown; each column can load more records without hiding later leads behind a global page limit.
+
+Open a lead to see the contact and request information shared with that partner, update its stage or follow-up date, and add dated notes. The activity timeline records notes, stage changes and follow-up changes, with older entries available through **Load earlier activity**. Due dates are date-only values in the application's timezone. Closed opportunities keep their follow-up date for reference but do not appear in due/overdue queues. The overview's CRM counters include both lead sources; purchased-delivery counts and the latest LoLo introductions exclude manual contacts.
+
+**Add lead** creates a private **Your own lead** record with a name, service (including **Other service**), at least one valid phone/email, and optional location and request details. Partners can edit their own manually entered contact details. Manual entry does not create an admin CRM lead, consume purchased credits, create delivery exclusivity claims, or assert LoLo's delivery/sharing confirmations. CRM stages and notes never refund a delivery or make its category available for another sale.
+
+All CRM reads and changes are scoped to the currently signed-in partner account, including notes, deep links, board moves and manual edits. Active partners can manage their CRM while their profile is new, approved or paused; receiving purchased leads still requires approval. Delivered contact snapshots remain unchanged by the CRM. Internal admin notes and other partners' records are not exposed.
+
+Apply `2026_12_03_000100_add_partner_lead_crm.php` through the normal deployment. It adds CRM columns and an activity table, defaults existing deliveries to **LoLo / New**, and permits null source/confirmation fields for manual contacts while retaining delivery uniqueness. Its rollback refuses to remove the schema if it contains manual leads or CRM working data.
+
 ## Billing and packages
 
 `/partner/billing` uses the same Stripe-hosted card setup experience as family billing, with a separate partner Stripe customer. Saving a card verifies the Checkout session, successful SetupIntent and payment-method ownership before setting the default. Updating a card also updates the current monthly subscription's payment method. Card numbers and security codes never enter the app; only a display summary is cached for the dashboard.
@@ -51,6 +63,8 @@ Apply the additive billing and lead-delivery migrations before using the new pag
 - The additive migration `2026_11_17_000100_create_partner_profiles_table.php` must be applied before using these pages. No existing lead data is changed.
 
 ## Verification
+
+CRM checks are in `PartnerCrmServiceTest` and `PartnerCrmWorkspaceTest`, including upgrading existing deliveries, preserved claims, isolated account access, manual entry without credit use, stage/history changes, due dates and board/list pagination. `tests/Deployment/partner-crm-manifest-smoke.sh` checks that the current release rejects missing CRM model/helper/migration dependencies. Browser checks should include manual create/edit, stage drag and dropdown changes, notes, dates, source filters, dashboard links and keyboard/mobile use.
 
 Run the partner management, workspace, billing and lead-delivery feature suites, the family billing regressions, and `npm run build`. Browser review should cover signup, profile editing, directory delivery, dashboard/package pricing, lead filtering/details, billing failures, and narrow mobile layouts. Use an isolated preview database with fictional records and Stripe bypass; payment tests mock the provider.
 
