@@ -27,6 +27,7 @@ class AutoApproveTimesheets extends Command
             ->whereIn('status', [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED])
             ->whereNull('family_confirmed_at')
             ->whereNull('dispute_opened_at')
+            ->whereDoesntHave('careRequest', fn ($query) => $query->whereNotNull('staff_archived_at'))
             ->whereDoesntHave('timeCorrections', fn ($query) => $query->whereIn('status', CareBookingTimeCorrection::activeStatuses()))
             ->whereNotNull('timesheet_submitted_at')
             ->where('timesheet_submitted_at', '<=', $cutoff)
@@ -56,6 +57,7 @@ class AutoApproveTimesheets extends Command
                         ->whereKey($booking->id)
                         ->whereNull('family_confirmed_at')
                         ->whereNull('dispute_opened_at')
+                        ->whereDoesntHave('careRequest', fn ($query) => $query->whereNotNull('staff_archived_at'))
                         ->lockForUpdate()
                         ->first();
 

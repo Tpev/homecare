@@ -45,7 +45,7 @@
 
         @else
             @if($careRequest->staff_archived_at)
-                <section class="hc-care-next mt-5"><div><h1 class="text-2xl font-semibold">{{ $careRequest->title }}</h1><p class="hc-care-subtitle">Archived request · Restore to manage this request. Restoring does not reopen the posting.</p></div><form method="POST" action="{{ route('customer-care.action', $careRequest) }}">@csrf<input type="hidden" name="action" value="restore"><button class="hc-secondary-button">Restore request</button></form></section>
+                <section class="hc-care-next mt-5"><div><h1 class="text-2xl font-semibold">{{ $careRequest->title }}</h1><p class="hc-care-subtitle">Archived request · Recorded care and outstanding payment or hours reviews are preserved. Restore to review them; restoring does not reopen the posting or restart recurring care.</p><a class="hc-care-text-link" href="{{ route('customer-care.show', ['careRequest' => $careRequest, 'panel' => 'visits']) }}">View visits and outstanding reviews</a></div><form method="POST" action="{{ route('customer-care.action', $careRequest) }}">@csrf<input type="hidden" name="action" value="restore"><button class="hc-secondary-button">Restore request</button></form></section>
             @endif
             @if(in_array($tab, ['messages', 'activity', 'visits'], true))
                 <section class="my-5 space-y-4" aria-label="Care team tools"><a class="hc-care-text-link" href="{{ route('customer-care.show', $careRequest) }}">← Back to request</a>@include('customer-care.partials.'.$tab)</section>

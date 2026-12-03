@@ -117,6 +117,17 @@ foreach (['admin', 'customer_success'] as $role) {
         $changed->applications()->create(['caregiver_user_id' => $scheduleCaregiver->id, 'status' => 'shortlisted', 'proposed_rate' => 28,
             'selected_days' => [1, 3], 'offered_schedule' => $shared->offer($changed, [1, 3]), 'schedule_fingerprint' => $shared->fingerprint($changed)]);
         $changed->update(['recurring_start_time' => '17:00', 'recurring_end_time' => '19:00']);
+
+        $removal = $changed->replicate()->unsetRelations();
+        $removal->forceFill(['title' => 'End and remove '.$role.' '.$device, 'recurring_days' => [2, 4],
+            'recurring_start_time' => '10:00', 'recurring_end_time' => '12:00'])->save();
+        $removalApplication = $removal->applications()->create(['caregiver_user_id' => $scheduleCaregiver->id,
+            'status' => 'applied', 'proposed_rate' => 28]);
+        $removalPlan = app(App\Services\RegularCare\CarePlanService::class)
+            ->activateFromRecurringRequest($removal, $removalApplication, $family);
+        $removalPlan->generatedBookings()->firstOrFail()->update([
+            'scheduled_start_at' => now()->subDays(3)->setTime(10, 0), 'scheduled_end_at' => now()->subDays(3)->setTime(12, 0),
+        ]);
     }
 }
 fwrite(STDOUT, "Customer care actions synthetic fixtures ready; external services are disabled.\n");

@@ -361,6 +361,9 @@ app/Http/Controllers/CustomerCareController.php
 app/Http/Middleware/EnsureCustomerCareAccess.php
 app/Services/CustomerCare/CustomerCareAccess.php
 app/Services/CustomerCare/ManagedCareService.php
+app/Services/CustomerCare/ManagedCareRequestRemovalService.php
+app/Jobs/ReleaseRemovedRequestPayment.php
+app/Console/Commands/AutoApproveTimesheets.php
 app/Services/CustomerCare/StaffRequestEditor.php
 app/Livewire/CustomerCare/RequestActions.php
 resources/views/livewire/customer-care/request-actions.blade.php

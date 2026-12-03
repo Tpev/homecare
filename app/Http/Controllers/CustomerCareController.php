@@ -189,7 +189,7 @@ class CustomerCareController extends Controller
                 $care->takeOver($actor, $careRequest, $reason);
             } else {
                 abort_unless($careRequest->staff_managed, 403);
-                abort_if($careRequest->staff_archived_at && ! in_array($action, ['restore', 'archive'], true), 409);
+                abort_if($careRequest->staff_archived_at && ! in_array($action, ['restore', 'archive', 'end_and_remove'], true), 409);
                 if ($action === 'hire' && $careRequest->isRecurring()) {
                     $application = $careRequest->applications()->where('caregiver_user_id', $http->integer('caregiver_id'))->first();
                     if ($application && ($application->selected_days !== null || $careRequest->care_arrangement_id)) {
@@ -197,6 +197,7 @@ class CustomerCareController extends Controller
                     }
                 }
                 match ($action) {
+                    'end_and_remove' => app(\App\Services\CustomerCare\ManagedCareRequestRemovalService::class)->remove($actor, $careRequest, $reason),
                     'archive' => $care->archive($actor, $careRequest, $reason),
                     'restore' => $care->restore($actor, $careRequest),
                     'hire' => $care->hire($actor, $careRequest, (int) $http->input('caregiver_id'), $reason, (string) $http->input('funding_source', 'prepaid')),
@@ -216,6 +217,10 @@ class CustomerCareController extends Controller
             return back()->withErrors(['payment' => $exception->userMessage]);
         }
 
+        if ($action === 'end_and_remove') {
+            return redirect()->route('customer-care.customer', $careRequest->family_user_id)
+                ->with('status', 'Care ended and request removed. Recorded care, payments and outstanding reviews are preserved in Archived requests.');
+        }
         if ($action === 'archive') {
             return redirect()->route('customer-care.customer', $careRequest->family_user_id)->with('status', 'Request removed from the active list. Its history is available in Archived requests.');
         }

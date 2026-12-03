@@ -62,9 +62,11 @@ npx playwright test --config playwright.customer-care-actions.config.ts
 
 ## Removing a request
 
-Use **Remove request** in the care team toolbar and confirm a reason. Draft/open postings are withdrawn; applicants and invitations are closed using the existing lifecycle. The family receives no notification. Requests with an active recurring plan, unfinished visits, unapproved hours, disputes, or pending reviews must be resolved first.
+Admins and Customer Success use **Remove request → End care & remove request** on a managed request. One confirmation closes the posting and invitations, ends all linked recurring schedules (including shared care), cancels unstarted visits, and stops running visits with their recorded hours intact. The note is optional. Old unfinished visits and outstanding reviews do not block removal. Affected caregivers are informed; the family receives no notification. Other SDR accounts retain the existing guarded archive action.
 
-Removal archives the request from active staff lists. Visit, payment, conversation, and audit records are retained. **Archived requests** is available on the workspace and each family account. **Restore request** returns it to those lists without reopening the posting or notifying the family. The additive `staff_archived_at` migration is applied by the deployment driver.
+Unused prepaid reservations are returned through the ledger. Unused card authorizations are released by a retryable queue job; captured payments remain for financial review. Funding associated with disputed hours or an open time correction remains attached for review. Archived visits are excluded from automatic timesheet approval. Removal does not approve hours, resolve disputes, refund completed care, or erase financial history.
+
+Removal archives the request from active staff lists. Visit, payment, conversation, and audit records are retained. **Archived requests** is available on the workspace and each family account. **Restore request** returns it to those lists for hours/payment review without reopening the posting, restarting recurring care, or notifying the family. The existing `staff_archived_at` column is reused; this action needs no new migration.
 
 ## Team workflow
 
