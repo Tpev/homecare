@@ -118,7 +118,7 @@ foreach (['admin', 'customer_success'] as $role) {
             'selected_days' => [1, 3], 'offered_schedule' => $shared->offer($changed, [1, 3]), 'schedule_fingerprint' => $shared->fingerprint($changed)]);
         $changed->update(['recurring_start_time' => '17:00', 'recurring_end_time' => '19:00']);
 
-        $weekdayCaregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Morgan Weekday '.$role.' '.$device]);
+        $weekdayCaregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Morgan Weekday '.str_replace('_', ' ', $role).' '.$device]);
         $weekdayProfile = App\Models\CaregiverProfile::create(['user_id' => $weekdayCaregiver->id,
             'slug' => 'weekday-'.$weekdayCaregiver->id, 'status' => 'active', 'platform_hourly_rate' => 28,
             'screening_initial_approved_at' => now(), 'identity_verified_at' => now(), 'years_experience' => 5,
@@ -132,7 +132,8 @@ foreach (['admin', 'customer_success'] as $role) {
             'recurring_start_time' => '08:00', 'recurring_end_time' => '10:00'])->save();
         $weekdayRequest->recipient()->create(['full_name' => 'Weekday Family', 'relationship_to_family' => 'Parent']);
         $weekdayRequest->tasks()->sync($request->tasks->modelKeys());
-        App\Models\CarePlan::create(['family_user_id' => $family->id, 'caregiver_user_id' => $weekdayCaregiver->id,
+        $occupiedCustomer = User::factory()->create(['role' => 'family', 'name' => 'Jordan Customer '.$role.' '.$device]);
+        App\Models\CarePlan::create(['family_user_id' => $occupiedCustomer->id, 'caregiver_user_id' => $weekdayCaregiver->id,
             'status' => 'active', 'title' => 'Existing afternoon commitment', 'starts_on' => now()->toDateString(),
             'timezone' => config('app.timezone'), 'schedule_days' => [1, 5],
             'schedule_start_time' => '16:00', 'schedule_end_time' => '18:00', 'hourly_rate' => 28]);

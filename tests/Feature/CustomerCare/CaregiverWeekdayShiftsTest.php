@@ -183,6 +183,26 @@ class CaregiverWeekdayShiftsTest extends TestCase
         $this->assertSame([], $this->busyDays($request));
     }
 
+    public function test_each_shift_identifies_its_own_customer_across_booking_and_recurring_sources(): void
+    {
+        $request = $this->recurringRequest();
+        $booking = $this->booking('2026-12-14 16:00', '2026-12-14 18:00');
+        $booking->family->update(['name' => 'Jamie Booking Customer']);
+        $recurringCustomer = User::factory()->create(['role' => 'family', 'name' => 'Taylor Recurring Customer']);
+        $this->plan(['family_user_id' => $recurringCustomer->id, 'schedule_days' => [3]]);
+        $coverageCustomer = User::factory()->create(['role' => 'family', 'name' => 'Jordan Coverage Customer']);
+        $coverage = ContinuousCoveragePlan::create(['family_user_id' => $coverageCustomer->id, 'title' => 'Continuous care',
+            'starts_on' => '2026-12-14', 'recipient_snapshot' => [], 'address_snapshot' => [], 'hourly_rate' => 28]);
+        ContinuousCoverageShift::create(['continuous_coverage_plan_id' => $coverage->id, 'occurrence_key' => 'customer-shift',
+            'assigned_caregiver_user_id' => $this->caregiver->id, 'status' => 'confirmed',
+            'scheduled_start_at' => '2026-12-18 18:00', 'scheduled_end_at' => '2026-12-19 06:00', 'scheduled_minutes' => 720]);
+
+        $details = array_column($this->summary($request)['days'], 'detail');
+        $this->assertSame(['Jamie Booking Customer', 'Taylor Recurring Customer', 'Jordan Coverage Customer'], array_column($details, 'customer_name'));
+        $this->assertSame(['Existing shift', 'Recurring care commitment', 'Continuous coverage shift'], array_column($details, 'kind'));
+        $this->assertDatabaseCount('care_bookings', 1);
+    }
+
     public function test_indicators_are_staff_only_and_do_not_block_invitation_or_shortlist(): void
     {
         $staff = User::factory()->create(['role' => 'customer_success']);
@@ -194,28 +214,30 @@ class CaregiverWeekdayShiftsTest extends TestCase
         $profile->skills()->sync([Skill::firstOrCreate(['name' => 'Companionship'])->id]);
         $profile->languages()->sync([Language::firstOrCreate(['name' => 'English'])->id]);
         $profile->availabilities()->create(['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '12:00']);
-        $this->booking('2026-12-14 16:00', '2026-12-14 18:00');
+        $booking = $this->booking('2026-12-14 16:00', '2026-12-14 18:00');
+        $booking->family->update(['name' => 'Other Booked Customer']);
         FamilyCaregiverFavorite::create(['family_user_id' => $this->family->id, 'caregiver_user_id' => $this->caregiver->id]);
 
         $component = Livewire::actingAs($staff)->test(ManageCareRequest::class, ['careRequest' => $request->id])
             ->call('setCaregiverView', 'search')->assertSee('Existing shifts on 1 of 3 requested days')
+            ->assertSee('Other Booked Customer')
             ->assertSee('data-weekday="1" data-busy="true"', false)
             ->assertSee('data-weekday="3" data-busy="false"', false)
             ->set('caregiverSearch', 'Morgan')->assertSee('Existing shifts on 1 of 3 requested days')
-            ->call('setCaregiverView', 'saved')->assertSee('Existing shifts on 1 of 3 requested days')
-            ->call('beginCaregiverInvitation', $this->caregiver->id)->assertSee('Existing shifts on 1 of 3 requested days')
+            ->call('setCaregiverView', 'saved')->assertSee('Existing shifts on 1 of 3 requested days')->assertSee('Other Booked Customer')
+            ->call('beginCaregiverInvitation', $this->caregiver->id)->assertSee('Existing shifts on 1 of 3 requested days')->assertSee('Other Booked Customer')
             ->call('sendCaregiverInvitation')->assertHasNoErrors()
-            ->call('setCaregiverView', 'invited')->assertSee('Existing shifts on 1 of 3 requested days');
+            ->call('setCaregiverView', 'invited')->assertSee('Existing shifts on 1 of 3 requested days')->assertSee('Other Booked Customer');
         $this->assertDatabaseHas('care_request_invitations', ['care_request_id' => $request->id, 'caregiver_user_id' => $this->caregiver->id]);
         $application = $request->applications()->create(['caregiver_user_id' => $this->caregiver->id, 'status' => 'applied', 'proposed_rate' => 28]);
         $component->call('setApplicantView', 'all')->assertSee('Existing shifts on 1 of 3 requested days')
             ->call('shortlist', $application->id)->assertHasNoErrors()
-            ->call('setApplicantView', 'shortlisted')->assertSee('Existing shifts on 1 of 3 requested days');
+            ->call('setApplicantView', 'shortlisted')->assertSee('Existing shifts on 1 of 3 requested days')->assertSee('Other Booked Customer');
         $this->assertSame('shortlisted', $application->fresh()->status);
 
         Livewire::actingAs($this->family)->test(\App\Livewire\Family\ManageCareRequest::class, ['careRequest' => $request->id])
-            ->call('setCaregiverView', 'search')->assertDontSee('caregiver-weekday-shifts')
-            ->call('setApplicantView', 'all')->assertDontSee('caregiver-weekday-shifts');
+            ->call('setCaregiverView', 'search')->assertDontSee('caregiver-weekday-shifts')->assertDontSee('Other Booked Customer')
+            ->call('setApplicantView', 'all')->assertDontSee('caregiver-weekday-shifts')->assertDontSee('Other Booked Customer');
     }
 
     public function test_queries_are_batched_across_caregivers_and_reading_does_not_write(): void
@@ -223,12 +245,15 @@ class CaregiverWeekdayShiftsTest extends TestCase
         $this->plan();
         $request = $this->recurringRequest();
         $ids = User::factory()->count(12)->create(['role' => 'caregiver'])->pluck('id')->push($this->caregiver->id)->all();
+        foreach (array_slice($ids, 0, 12) as $caregiverId) {
+            $this->plan(['caregiver_user_id' => $caregiverId]);
+        }
         DB::enableQueryLog();
         $summary = app(CaregiverWeekdayShifts::class)->forCaregivers($request, $ids);
         $queries = DB::getQueryLog();
         DB::disableQueryLog();
         $this->assertCount(13, $summary);
-        $this->assertLessThanOrEqual(5, count($queries));
+        $this->assertLessThanOrEqual(6, count($queries));
         foreach ($queries as $query) {
             $this->assertStringStartsWith('select', strtolower($query['query']));
         }

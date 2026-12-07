@@ -17,8 +17,10 @@ for (const role of ['admin', 'customer_success']) {
         await page.getByRole('link').filter({ hasText: `Weekday shifts ${role} ${testInfo.project.name}` }).click();
         await page.waitForFunction(() => (window as any).Livewire?.all().some((component: any) => component.name === 'customer-care.manage-care-request'));
         await page.getByRole('button', { name: /Find caregivers/ }).first().click();
-        await page.getByRole('searchbox', { name: 'Search caregivers by name, city, or certification' }).fill(`Morgan Weekday ${role} ${testInfo.project.name}`);
-        const card = page.getByTestId('discovery-row').filter({ hasText: `Morgan Weekday ${role} ${testInfo.project.name}` });
+        const caregiverName = `Morgan Weekday ${role.replaceAll('_', ' ')} ${testInfo.project.name}`;
+        await page.getByRole('searchbox', { name: 'Search caregivers by name, city, or certification' }).fill(caregiverName);
+        await expect(page.getByTestId('discovery-row')).toHaveCount(1);
+        const card = page.getByTestId('discovery-row').filter({ hasText: caregiverName });
         const indicator = card.getByTestId('caregiver-weekday-shifts');
         await expect(indicator).toContainText('Existing shifts on 2 of 3 requested days');
         await expect(indicator.locator('[data-weekday="1"]')).toHaveCSS('background-color', 'rgb(180, 35, 24)');
@@ -26,6 +28,10 @@ for (const role of ['admin', 'customer_success']) {
         await expect(indicator.locator('[data-weekday="5"]')).toHaveAttribute('data-busy', 'true');
         await indicator.locator('summary').click();
         await expect(indicator.getByText('Recurring care commitment').first()).toBeVisible();
+        await expect(indicator.getByTestId('occupied-shift-customer')).toHaveText([
+            `Customer: Jordan Customer ${role} ${testInfo.project.name}`,
+            `Customer: Jordan Customer ${role} ${testInfo.project.name}`,
+        ]);
         await card.screenshot({ path: testInfo.outputPath('weekday-shifts.png') });
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
         await card.getByRole('button', { name: 'Invite Morgan', exact: true }).click();

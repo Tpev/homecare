@@ -19,7 +19,10 @@
                 <ul>
                     @foreach ($weekdayShifts['days'] as $day)
                         @if ($day['detail'])
-                            <li><strong>{{ $day['detail']['date'] }}</strong> · {{ $day['detail']['kind'] }}<br>{{ $day['detail']['hours'] }}</li>
+                            <li>
+                                <strong>{{ $day['detail']['date'] }}</strong> · {{ $day['detail']['kind'] }}<br>
+                                {{ $day['detail']['hours'] }} · <span data-testid="occupied-shift-customer">Customer: <strong>{{ $day['detail']['customer_name'] }}</strong></span>
+                            </li>
                         @endif
                     @endforeach
                 </ul>

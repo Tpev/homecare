@@ -28,6 +28,7 @@ class CaregiverWeekdayShifts
 
         // Fetch the displayed caregivers together, including commitments to other families.
         $bookings = CareBooking::query()
+            ->with('family:id,name')
             ->whereIn('caregiver_user_id', $caregiverIds)
             ->whereNull('replacement_released_at')
             ->whereIn('status', [CareBooking::STATUS_SCHEDULED, CareBooking::STATUS_IN_PROGRESS, CareBooking::STATUS_PAUSED])
@@ -37,10 +38,11 @@ class CaregiverWeekdayShifts
             ->orderBy('scheduled_start_at')->get();
         foreach ($bookings as $booking) {
             $this->record($result[$booking->caregiver_user_id], $booking->scheduled_start_at, $booking->scheduled_end_at,
-                $from, $through, $booking->care_plan_id ? 'Recurring care visit' : 'Existing shift');
+                $from, $through, $booking->care_plan_id ? 'Recurring care visit' : 'Existing shift', $booking->family?->name);
         }
 
         $shifts = ContinuousCoverageShift::query()
+            ->with(['plan:id,family_user_id', 'plan.family:id,name'])
             ->whereIn('assigned_caregiver_user_id', $caregiverIds)
             ->whereIn('status', [ContinuousCoverageShift::STATUS_CONFIRMED, ContinuousCoverageShift::STATUS_IN_PROGRESS,
                 ContinuousCoverageShift::STATUS_PAYMENT_ATTENTION, ContinuousCoverageShift::STATUS_AWAITING_FAMILY])
@@ -50,10 +52,10 @@ class CaregiverWeekdayShifts
             ->orderBy('scheduled_start_at')->get();
         foreach ($shifts as $shift) {
             $this->record($result[$shift->assigned_caregiver_user_id], $shift->scheduled_start_at, $shift->scheduled_end_at,
-                $from, $through, 'Continuous coverage shift');
+                $from, $through, 'Continuous coverage shift', $shift->plan?->family?->name);
         }
 
-        $plans = CarePlan::query()->whereIn('caregiver_user_id', $caregiverIds)
+        $plans = CarePlan::query()->with('family:id,name')->whereIn('caregiver_user_id', $caregiverIds)
             ->whereIn('status', [CarePlan::STATUS_ACTIVE, CarePlan::STATUS_PAYMENT_ATTENTION, CarePlan::STATUS_PAUSED])
             ->whereNotNull('starts_on')->get();
 
@@ -123,7 +125,7 @@ class CaregiverWeekdayShifts
                         if (! isset($overrides[$key]) && ! isset($overrides['at:'.$shiftStart->toDateTimeString()])
                             && ! isset($suppressed[$shiftStart->toDateTimeString()])) {
                             $match = [$day => null];
-                            $this->record($match, $shiftStart, $shiftEnd, $from, $through, 'Recurring care commitment');
+                            $this->record($match, $shiftStart, $shiftEnd, $from, $through, 'Recurring care commitment', $plan->family?->name);
                             if ($match[$day]) {
                                 $this->keepEarliest($result[$plan->caregiver_user_id][$day], $match[$day]);
                                 break;
@@ -174,7 +176,7 @@ class CaregiverWeekdayShifts
         return [$from, $through, $days];
     }
 
-    private function record(array &$days, Carbon $start, Carbon $end, Carbon $from, ?Carbon $through, string $kind): void
+    private function record(array &$days, Carbon $start, Carbon $end, Carbon $from, ?Carbon $through, string $kind, ?string $customerName): void
     {
         if ($end->lte($from) || ($through && $start->gte($through)) || $end->lte($start)) {
             return;
@@ -193,6 +195,7 @@ class CaregiverWeekdayShifts
                     'start' => $start->toDateTimeString(),
                     'hours' => $start->format('M j, g:i A').' – '.$end->format('M j, g:i A T'),
                     'kind' => $kind,
+                    'customer_name' => trim((string) $customerName) ?: 'Name unavailable',
                 ]);
             }
         }
