@@ -18,9 +18,22 @@ class LeadSmsService
 {
     public function __construct(private CrmSmsHistory $history) {}
 
-    public function send(Lead|User $recipient, User $actor, string $body, string $requestKey): SmsMessage
+    public function send(Lead|User $recipient, User $actor, string $body, string $requestKey, array $uploads = []): SmsMessage
     {
-        return $this->sendToRecipient($recipient, $actor, $body, $requestKey);
+        return $this->sendToRecipient($recipient, $actor, $body, $requestKey, uploads: $uploads);
+    }
+
+    public function sendFromInbox(User $actor, string $to, string $from, string $body, string $requestKey, array $uploads = []): SmsMessage
+    {
+        $actor = $actor->fresh();
+        abort_unless($actor?->isAdministrator(), 403);
+        $to = TwilioSmsClient::normalizePhone($to);
+        // The inbox cannot bypass an existing lead's do-not-contact restriction.
+        if (Lead::where('sms_phone', $to)->whereNotNull('do_not_contact_at')->exists()) {
+            throw ValidationException::withMessages(['send' => 'This contact is marked do not contact.']);
+        }
+
+        return $this->sendRecorded(null, null, $actor, trim($body), $to, TwilioSmsClient::normalizePhone($from), $requestKey, $uploads);
     }
 
     /** Narrow staff-only entry point; general caregiver CRM permission is unchanged. */
@@ -35,7 +48,7 @@ class LeadSmsService
         return $this->sendToRecipient($recipient, $actor, $body, $requestKey, true);
     }
 
-    private function sendToRecipient(Lead|User $recipient, User $actor, string $body, string $requestKey, bool $rosterAuthorized = false): SmsMessage
+    private function sendToRecipient(Lead|User $recipient, User $actor, string $body, string $requestKey, bool $rosterAuthorized = false, array $uploads = []): SmsMessage
     {
         $actor = $actor->fresh();
         if ($recipient instanceof User) {
@@ -51,60 +64,89 @@ class LeadSmsService
         $to = TwilioSmsClient::normalizePhone($recipient->phone);
         $from = TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from'));
 
+        if ($recipient instanceof Lead && $recipient->do_not_contact_at) {
+            throw ValidationException::withMessages(['send' => 'This lead is marked do not contact.']);
+        }
+
+        return $this->sendRecorded($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $uploads);
+    }
+
+    private function sendRecorded(Lead|User|null $recipient, ?string $ownerKey, User $actor, string $body, string $to, string $from, string $requestKey, array $uploads): SmsMessage
+    {
+        $mediaService = app(SmsMediaService::class);
+        $descriptions = $mediaService->describeUploads($uploads);
+        $fingerprint = $mediaService->fingerprint($descriptions);
+
         Validator::make(['smsBody' => $body, 'phone' => $to, 'requestKey' => $requestKey], [
-            'smsBody' => ['required', 'string', 'max:1600'],
+            'smsBody' => [$uploads ? 'nullable' : 'required', 'string', 'max:1600'],
             'phone' => ['required', 'regex:/^\+[1-9][0-9]{7,14}$/'],
             'requestKey' => ['required', 'uuid'],
         ], ['phone.*' => 'Save a valid phone number on this lead before sending a text.'])->validate();
 
-        if ($recipient instanceof Lead && $recipient->do_not_contact_at) {
-            throw ValidationException::withMessages(['send' => 'This lead is marked do not contact.']);
-        }
         if (! preg_match('/^\+[1-9][0-9]{7,14}$/', $from)) {
             throw ValidationException::withMessages(['send' => 'The SMS sending number is not configured.']);
         }
 
         // Preserve the original attempt even after a reload creates a new request key.
         // The payload lock covers concurrent CRM users and duplicate lead records.
-        $payloadKey = hash('sha256', $from."\0".$to."\0".$body);
-        $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, fn () => DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey): SmsMessage {
-            $existing = SmsMessage::query()->where('request_key', $requestKey)->first();
-            if ($existing) {
-                abort_unless($existing->{$ownerKey} === $recipient->id && $existing->sent_by_user_id === $actor->id, 403);
-                if ($existing->body !== $body || $existing->to_phone !== $to || $existing->from_phone !== $from) {
-                    throw ValidationException::withMessages(['send' => 'This attempt is already recorded. Start a new message to change its text or recipient.']);
-                }
+        $payloadKey = hash('sha256', $from."\0".$to."\0".$body."\0".json_encode($fingerprint));
+        $storedMedia = [];
+        try {
+            $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, &$storedMedia) {
+                return DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, &$storedMedia): SmsMessage {
+                    $existing = SmsMessage::query()->where('request_key', $requestKey)->first();
+                    if ($existing) {
+                        abort_unless((! $ownerKey || $existing->{$ownerKey} === $recipient->id) && $existing->sent_by_user_id === $actor->id, 403);
+                        if ($existing->body !== $body || $existing->to_phone !== $to || $existing->from_phone !== $from || $mediaService->fingerprint($existing->media ?? []) !== $fingerprint) {
+                            throw ValidationException::withMessages(['send' => 'This attempt is already recorded. Start a new message to change its text, attachments or recipient.']);
+                        }
 
-                return $existing;
-            }
-            $pending = SmsMessage::query()->where('direction', SmsMessage::DIRECTION_OUTGOING)
-                ->where('from_phone', $from)->where('to_phone', $to)->whereNull('twilio_sid')
-                ->whereNotNull('request_key')->whereIn('status', [SmsMessage::STATUS_SENDING, SmsMessage::STATUS_CONFIRMATION_PENDING])
-                ->get()->first(fn (SmsMessage $candidate) => $candidate->body === $body);
-            if ($pending) {
-                if ($pending->{$ownerKey} !== $recipient->id || $pending->sent_by_user_id !== $actor->id) {
-                    throw ValidationException::withMessages(['send' => 'This text is awaiting confirmation. Check its delivery status before sending it again.']);
-                }
+                        return $existing;
+                    }
+                    $pending = SmsMessage::query()->where('direction', SmsMessage::DIRECTION_OUTGOING)
+                        ->where('from_phone', $from)->where('to_phone', $to)->whereNull('twilio_sid')
+                        ->whereNotNull('request_key')->whereIn('status', [SmsMessage::STATUS_SENDING, SmsMessage::STATUS_CONFIRMATION_PENDING])
+                        ->get()->first(fn (SmsMessage $candidate) => $candidate->body === $body && $mediaService->fingerprint($candidate->media ?? []) === $fingerprint);
+                    if ($pending) {
+                        if (($ownerKey && $pending->{$ownerKey} !== $recipient->id) || $pending->sent_by_user_id !== $actor->id) {
+                            throw ValidationException::withMessages(['send' => 'This message is awaiting confirmation. Check its delivery status before sending it again.']);
+                        }
 
-                return $pending;
-            }
-            $message = SmsMessage::query()->firstOrCreate(['request_key' => $requestKey], [
-                $ownerKey => $recipient->id,
-                'sent_by_user_id' => $actor->id,
-                'direction' => SmsMessage::DIRECTION_OUTGOING,
-                'status' => SmsMessage::STATUS_SENDING,
-                'from_phone' => $from,
-                'to_phone' => $to,
-                'body' => $body,
-            ]);
-            abort_unless($message->{$ownerKey} === $recipient->id && $message->sent_by_user_id === $actor->id, 403);
-            if ($message->body !== $body || $message->to_phone !== $to || $message->from_phone !== $from) {
-                throw ValidationException::withMessages(['send' => 'This attempt is already recorded. Start a new message to change its text or recipient.']);
-            }
-            $this->history->recordActivity($message);
+                        return $pending;
+                    }
+                    $storedMedia = $mediaService->storeUploads($uploads, $descriptions);
+                    $message = SmsMessage::query()->firstOrCreate(['request_key' => $requestKey], [
+                        ...($ownerKey ? [$ownerKey => $recipient->id] : []),
+                        'sent_by_user_id' => $actor->id,
+                        'direction' => SmsMessage::DIRECTION_OUTGOING,
+                        'status' => SmsMessage::STATUS_SENDING,
+                        'from_phone' => $from,
+                        'to_phone' => $to,
+                        'body' => $body,
+                        'media' => $storedMedia,
+                        'num_media' => count($storedMedia),
+                    ]);
+                    abort_unless((! $ownerKey || $message->{$ownerKey} === $recipient->id) && $message->sent_by_user_id === $actor->id, 403);
+                    if ($message->body !== $body || $message->to_phone !== $to || $message->from_phone !== $from || $mediaService->fingerprint($message->media ?? []) !== $fingerprint) {
+                        throw ValidationException::withMessages(['send' => 'This attempt is already recorded. Start a new message to change its text, attachments or recipient.']);
+                    }
+                    $mediaService->deliveryBody($message); // Validate room for links before committing/sending.
+                    if (! $message->wasRecentlyCreated) {
+                        $mediaService->deleteStored($storedMedia);
+                    }
+                    if ($ownerKey) {
+                        $this->history->recordActivity($message);
+                    } else {
+                        $this->history->linkByPhone($message, caregiverOnly: true);
+                    }
 
-            return $message;
-        }));
+                    return $message;
+                });
+            });
+        } catch (Throwable $exception) {
+            $mediaService->deleteStored($storedMedia);
+            throw $exception;
+        }
 
         // A retried Livewire request must never send the same message twice.
         if (! $message->wasRecentlyCreated) {
@@ -115,7 +157,7 @@ class LeadSmsService
         $callback .= (str_contains($callback, '?') ? '&' : '?').'crm_message='.$message->id;
 
         try {
-            $payload = app(TwilioSmsClient::class)->sendMessage($to, $body, $from, $callback);
+            $payload = app(TwilioSmsClient::class)->sendMessage($to, $mediaService->deliveryBody($message), $from, $callback, $mediaService->deliveryUrls($message));
         } catch (Throwable $exception) {
             DB::transaction(function () use ($message, $exception): void {
                 $locked = SmsMessage::query()->lockForUpdate()->findOrFail($message->id);
@@ -124,7 +166,7 @@ class LeadSmsService
                     $locked->update([
                         'status' => $exception instanceof TwilioSmsRejectedException ? SmsMessage::STATUS_FAILED : SmsMessage::STATUS_CONFIRMATION_PENDING,
                         'error_message' => $exception instanceof TwilioSmsRejectedException ? $exception->getMessage()
-                            : 'Awaiting provider confirmation. Do not resend this text until its status is confirmed.',
+                            : 'Awaiting provider confirmation. Do not resend this message until its status is confirmed.',
                     ]);
                 }
             });

@@ -133,7 +133,8 @@ class InboundSmsRecoveryTest extends TestCase
     public function test_old_reply_does_not_get_attached_to_a_newer_shared_phone_conversation(): void
     {
         $first = $this->lead();
-        $second = $this->lead();
+        // Same-pipeline phone identities now deduplicate; two pipelines can still share a number.
+        $second = $this->lead(Lead::TYPE_REFERRAL);
         foreach ([[$first, '2026-10-30 12:00:00'], [$second, '2026-10-30 14:00:00']] as [$lead, $time]) {
             $message = SmsMessage::create(['lead_id' => $lead->id, 'direction' => 'outgoing', 'status' => 'sent',
                 'twilio_sid' => 'SM_existing_'.$lead->id, 'from_phone' => '+19844004008', 'to_phone' => '+19843104633', 'body' => 'Hello']);
@@ -144,9 +145,9 @@ class InboundSmsRecoveryTest extends TestCase
         $this->assertSame($first->id, SmsMessage::where('twilio_sid', self::SID)->sole()->lead_id);
     }
 
-    private function lead(): Lead
+    private function lead(string $type = Lead::TYPE_FAMILY): Lead
     {
-        return Lead::withoutEvents(fn () => Lead::create(['lead_type' => Lead::TYPE_FAMILY, 'name' => 'Test family',
+        return Lead::withoutEvents(fn () => Lead::create(['lead_type' => $type, 'name' => 'Test family',
             'phone' => '+19843104633', 'status' => 'new', 'source' => 'manual_crm']));
     }
 

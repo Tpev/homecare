@@ -29,10 +29,8 @@
             @if(filled($value))<tr><td style="padding:6px;vertical-align:top;">{{ $label }}</td><td style="padding:6px;">{{ $value }}</td></tr>@endif
         @endforeach
     </table>
-    @foreach($sms->media ?? [] as $media)
-        @if(preg_match('/^https:\/\//i', $media['url'] ?? ''))
-            <p><a href="{{ $media['url'] }}">Attachment {{ $loop->iteration }} ({{ $media['content_type'] ?? 'media' }})</a></p>
-        @endif
+    @foreach($sms->media ?? [] as $index => $media)
+        <p><a href="{{ route('sms.media.show', ['message' => $sms->id, 'index' => $index, 'download' => 1]) }}">Attachment {{ $loop->iteration }} ({{ $media['content_type'] ?? 'media' }}) — open in LoLo</a></p>
     @endforeach
     @if($history->isNotEmpty())
         <h3 style="color:#23483F;">Recent conversation</h3>

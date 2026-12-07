@@ -15,6 +15,8 @@ use Livewire\Component;
 
 class LeadSmsComposer extends Component
 {
+    use \App\Livewire\Concerns\WithSmsAttachments;
+
     #[Locked]
     public ?int $leadId = null;
 
@@ -79,7 +81,7 @@ class LeadSmsComposer extends Component
             }
         }
         $this->resetValidation();
-        $this->reset('smsBody', 'messageMode', 'selectedTemplateId', 'notice');
+        $this->reset('smsBody', 'messageMode', 'selectedTemplateId', 'notice', 'attachments', 'newAttachments');
         $this->requestKey = (string) Str::uuid();
         $this->showComposer = true;
     }
@@ -111,7 +113,7 @@ class LeadSmsComposer extends Component
     public function sendMessage(LeadSmsService $service): void
     {
         $this->resetValidation();
-        $message = $service->send($this->recipient, auth()->user(), $this->smsBody, $this->requestKey);
+        $message = $service->send($this->recipient, auth()->user(), $this->smsBody, $this->requestKey, $this->attachments);
         $this->dispatch($this->caregiverUserId ? 'caregiver-sms-updated' : 'lead-sms-updated');
 
         $this->showSendResult($message);
@@ -136,7 +138,7 @@ class LeadSmsComposer extends Component
         if ($message->awaitingProviderConfirmation()) {
             $this->pendingMessageId = $message->id;
             $this->requestKey = $message->request_key;
-            $this->notice = 'Awaiting confirmation. Please wait before sending this text again.';
+            $this->notice = 'Awaiting confirmation. Please wait before sending this message again.';
 
             return;
         }
@@ -144,14 +146,14 @@ class LeadSmsComposer extends Component
         $this->notice = '';
 
         if (in_array($message->status, [SmsMessage::STATUS_FAILED, SmsMessage::STATUS_UNDELIVERED], true)) {
-            $this->addError('send', 'The text could not be sent. '.$message->error_message);
+            $this->addError('send', 'The message could not be sent. '.$message->error_message);
             $this->requestKey = (string) Str::uuid();
 
             return;
         }
 
-        $this->notice = 'Text submitted to '.$message->to_phone.'. Delivery status appears in the timeline.';
-        $this->reset('smsBody', 'selectedTemplateId');
+        $this->notice = ($message->num_media ? 'Message with attachments submitted to ' : 'Text submitted to ').$message->to_phone.'. Delivery status appears in the timeline.';
+        $this->reset('smsBody', 'selectedTemplateId', 'attachments', 'newAttachments');
         $this->showComposer = false;
     }
 

@@ -18,7 +18,7 @@ class TwilioSmsClient
     /**
      * @return array<string, mixed>
      */
-    public function sendMessage(string $to, string $body, ?string $from = null, ?string $statusCallbackUrl = null): array
+    public function sendMessage(string $to, string $body, ?string $from = null, ?string $statusCallbackUrl = null, array $mediaUrls = []): array
     {
         $to = self::normalizePhone($to);
         if (\App\Support\StaffAccess::blocksPhone($to)) {
@@ -35,8 +35,8 @@ class TwilioSmsClient
             throw new TwilioSmsRejectedException('TWILIO_SMS_FROM or TWILIO_PHONE_NUMBER is not configured.');
         }
 
-        if ($body === '') {
-            throw new TwilioSmsRejectedException('A message body is required.');
+        if ($body === '' && $mediaUrls === []) {
+            throw new TwilioSmsRejectedException('Add a message or an attachment.');
         }
 
         if ((bool) config('services.twilio.bypass', false)) {
@@ -72,10 +72,17 @@ class TwilioSmsClient
                 $payload['From'] = $from;
             }
 
-            $response = Http::asForm()
+            // Twilio expects repeated MediaUrl fields, not PHP's MediaUrl[0] encoding.
+            $encoded = http_build_query($payload, '', '&', PHP_QUERY_RFC3986);
+            foreach ($mediaUrls as $mediaUrl) {
+                $encoded .= '&MediaUrl='.rawurlencode($mediaUrl);
+            }
+            $request = Http::asForm()
                 ->withBasicAuth($accountSid, $authToken)
-                ->timeout((int) config('services.twilio.timeout', 15))
-                ->post($this->messagesEndpoint($accountSid), $payload);
+                ->timeout((int) config('services.twilio.timeout', 15));
+            $response = $mediaUrls === []
+                ? $request->post($this->messagesEndpoint($accountSid), $payload)
+                : $request->withBody($encoded, 'application/x-www-form-urlencoded')->post($this->messagesEndpoint($accountSid));
         } catch (Throwable $e) {
             throw new RuntimeException('Twilio SMS request failed: '.$e->getMessage(), previous: $e);
         }

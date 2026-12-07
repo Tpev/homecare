@@ -19,6 +19,8 @@ export default defineConfig({
         { name: 'mobile', use: { ...devices['Pixel 7'], channel: 'msedge' } },
     ],
     webServer: {
+        stdout: 'ignore',
+        stderr: 'ignore',
         command: 'php tests/e2e/crm-sms-fixtures.php serve',
         url: `${baseURL}/login`,
         reuseExistingServer: false,

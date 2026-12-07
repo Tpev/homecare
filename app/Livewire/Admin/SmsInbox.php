@@ -3,19 +3,27 @@
 namespace App\Livewire\Admin;
 
 use App\Models\SmsMessage;
-use App\Services\Messaging\CrmSmsHistory;
+use App\Services\Messaging\LeadSmsService;
 use App\Services\Messaging\TwilioSmsClient;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Throwable;
 
 #[Layout('layouts.app')]
 class SmsInbox extends Component
 {
+    use \App\Livewire\Concerns\WithSmsAttachments;
     use WithPagination;
+
+    #[Locked]
+    public string $requestKey;
+
+    #[Locked]
+    public ?int $pendingMessageId = null;
 
     public string $q = '';
 
@@ -38,6 +46,7 @@ class SmsInbox extends Component
     public function mount(): void
     {
         $this->fromPhone = (string) config('services.twilio.sms_from');
+        $this->requestKey = (string) Str::uuid();
     }
 
     public function updatingQ(): void
@@ -60,75 +69,61 @@ class SmsInbox extends Component
         $this->toPhone = TwilioSmsClient::normalizePhone($phone);
     }
 
+    public function booted(): void
+    {
+        abort_unless(auth()->user()?->fresh()?->isAdministrator(), 403);
+    }
+
     public function sendMessage(): void
     {
+        $this->resetValidation();
+        if ($this->pendingMessageId) {
+            $this->refreshPendingMessage();
+
+            return;
+        }
         $this->validate([
             'toPhone' => ['required', 'string', 'max:40'],
             'fromPhone' => ['nullable', 'string', 'max:40'],
-            'messageBody' => ['required', 'string', 'min:1', 'max:1600'],
         ]);
-
-        $to = TwilioSmsClient::normalizePhone($this->toPhone);
-        $from = TwilioSmsClient::normalizePhone($this->fromPhone ?: (string) config('services.twilio.sms_from'));
-        $body = trim($this->messageBody);
-
-        if ($to === '') {
-            $this->addError('toPhone', 'Enter a valid recipient phone number.');
-
-            return;
-        }
-
-        if ($from === '') {
-            $this->addError('send', 'Configure TWILIO_SMS_FROM or TWILIO_PHONE_NUMBER before sending SMS.');
-
-            return;
-        }
-
-        $message = DB::transaction(function () use ($from, $to, $body) {
-            $message = SmsMessage::query()->create([
-                'direction' => SmsMessage::DIRECTION_OUTGOING,
-                'status' => SmsMessage::STATUS_SENDING,
-                'from_phone' => $from,
-                'to_phone' => $to,
-                'body' => $body,
-                'sent_by_user_id' => auth()->id(),
-            ]);
-            app(CrmSmsHistory::class)->linkByPhone($message, caregiverOnly: true);
-
-            return $message;
-        });
-
         try {
-            $payload = app(TwilioSmsClient::class)->sendMessage($to, $body, $from);
-        } catch (Throwable $e) {
-            $message->update([
-                'status' => SmsMessage::STATUS_FAILED,
-                'error_message' => $e->getMessage(),
-                'raw_payload' => [
-                    'error' => $e->getMessage(),
-                ],
-            ]);
-
-            $this->addError('send', $e->getMessage());
+            $message = app(LeadSmsService::class)->sendFromInbox(auth()->user(), $this->toPhone,
+                $this->fromPhone ?: (string) config('services.twilio.sms_from'), $this->messageBody, $this->requestKey, $this->attachments);
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $field => $errors) {
+                $this->addError(['smsBody' => 'messageBody', 'phone' => 'toPhone'][$field] ?? $field, $errors[0]);
+            }
 
             return;
         }
+        $this->showSendResult($message);
+    }
 
-        $status = (string) ($payload['status'] ?? SmsMessage::STATUS_QUEUED);
+    public function refreshPendingMessage(): void
+    {
+        if ($this->pendingMessageId) {
+            $message = SmsMessage::where('sent_by_user_id', auth()->id())->findOrFail($this->pendingMessageId);
+            $this->showSendResult($message);
+        }
+    }
 
-        $message->update([
-            'status' => $status !== '' ? $status : SmsMessage::STATUS_QUEUED,
-            'twilio_sid' => filled($payload['sid'] ?? null) ? (string) $payload['sid'] : null,
-            'twilio_account_sid' => filled($payload['account_sid'] ?? null)
-                ? (string) $payload['account_sid']
-                : (filled(config('services.twilio.account_sid')) ? (string) config('services.twilio.account_sid') : null),
-            'twilio_status' => $status,
-            'raw_payload' => $payload,
-            'sent_at' => now(),
-        ]);
+    private function showSendResult(SmsMessage $message): void
+    {
+        if ($message->awaitingProviderConfirmation()) {
+            $this->pendingMessageId = $message->id;
+            $this->requestKey = $message->request_key;
 
-        $this->reset('messageBody');
-        session()->flash('status', 'Text message sent to '.$to.'.');
+            return;
+        }
+        $this->pendingMessageId = null;
+        $this->requestKey = (string) Str::uuid();
+        if (in_array($message->status, [SmsMessage::STATUS_FAILED, SmsMessage::STATUS_UNDELIVERED], true)) {
+            $this->addError('send', 'The message could not be sent. '.$message->error_message);
+
+            return;
+        }
+        $this->reset('messageBody', 'attachments', 'newAttachments');
+        session()->flash('status', 'Message submitted to '.$message->to_phone.'. Check delivery status below.');
     }
 
     public function render(): View

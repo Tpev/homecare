@@ -286,6 +286,11 @@ Route::post('/webhooks/twilio/sms', TwilioSmsWebhookController::class)
 Route::post('/webhooks/twilio/sms/status', TwilioSmsStatusWebhookController::class)
     ->withoutMiddleware([VerifyCsrfToken::class])
     ->name('webhooks.twilio.sms.status');
+
+Route::get('/admin/sms/{message}/media/{index}', [\App\Http\Controllers\SmsMediaController::class, 'show'])
+    ->middleware(['auth', 'throttle:120,1'])->whereNumber('message')->whereNumber('index')->name('sms.media.show');
+Route::get('/m/{message}/{index}', [\App\Http\Controllers\SmsMediaController::class, 'shared'])
+    ->middleware('throttle:120,1')->whereNumber('message')->whereNumber('index')->name('sms.media.shared');
 Route::post('/webhooks/twilio/voice/{voiceAiCall}/answer', [TwilioVoiceWebhookController::class, 'answer'])
     ->whereNumber('voiceAiCall')
     ->withoutMiddleware([VerifyCsrfToken::class])

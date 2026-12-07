@@ -10,6 +10,18 @@ Duplicate incoming callbacks preserve the original timestamp and do not duplicat
 
 Timeouts, server errors, or incomplete send responses are shown as **Awaiting confirmation**, because Twilio may already have accepted the text. CRM retains the original attempt and blocks identical recipient/text retries while its outcome is unknown, including after a reload or from another CRM lead sharing that number. A signed delivery callback resolves the attempt. Only a definite rejection permits an ordinary replacement send; an unresolved attempt needs provider review rather than an automatic resend.
 
+## Photos and attachments
+
+The family/referral CRM, caregiver CRM, and admin SMS inbox display image previews and download cards in their existing message history. Incoming messages containing only media are supported. Notification emails link to the authenticated LoLo attachment endpoint. Historical messages with saved Twilio media URLs also work, provided Twilio still retains the file.
+
+**Add files** accepts up to five JPG, PNG, GIF or PDF files, with a 10 MB per-file and 20 MB combined limit. The composer shows previews, filenames, sizes, upload progress, remove controls, and the delivery method before sending. Text is optional when a file is attached. Photos with a combined size at or below 4.5 MB use MMS. PDFs and larger photo collections use download links valid for 30 days. The complete transport text, including links, must fit Twilio's 1,600-character limit; the form asks the sender to shorten the text when necessary. CRM keeps the original text and attachment cards instead of displaying long download URLs.
+
+Uploaded files and retrieved incoming media use the private local disk under `storage/app/private/crm-sms`. Incoming media is fetched on first open/preview with server-side Twilio authentication, then cached privately. The server verifies the account/message/media URL and bounds download size; credentials never follow a CDN redirect. Media retrieval failures show a retry/resend explanation without losing the message. Staff downloads require current CRM permission for the associated contact; unmatched messages remain admin-only. Recipient links require an unmodified expiring signature and only serve outgoing attachments. MMS fetch URLs expire after two days; recipient document/photo download links expire after 30 days. Staff can still download the retained file after a recipient link expires.
+
+Attachments participate in the existing request-key and uncertain-send safeguards, including retries after a reload. The admin inbox uses these same safeguards. Do-not-contact checks, staff attribution and delivery callbacks remain in place. A failed send retains its draft attachments so staff can correct a definite rejection; uncertain sends wait for provider confirmation.
+
+No additional database migration or messaging provider is needed for attachments. The existing Twilio number must be MMS-capable for picture messages. `APP_URL` must be the public HTTPS application origin so Twilio and recipients can fetch signed outgoing links. Keep the private storage directory persistent across releases (the existing shared-storage deployment does this). PHP-FPM must accept at least 10 MB files and 25 MB POST requests; `public/.user.ini` supplies limits consistent with the existing Livewire allowance. Pool-level `php_admin_value` overrides or disabled user INI support need equivalent server settings. The checked-in Nginx configuration already accepts 25 MB requests. Livewire and form validation still enforce the smaller CRM limits. Confirm MMS send/receive with a staff test phone after deployment; automated verification uses simulated Twilio responses and sends no real messages.
+
 ## Deployment
 
 Run `php artisan migrate --force` before serving the updated application. The migration adds SMS templates and lead/message links, and backfills the normalized phone index for existing leads. Use the existing Twilio credentials, Messaging Service, sender number, inbound webhook, and status callback configuration; no new credentials are needed.
@@ -35,7 +47,8 @@ With live Twilio credentials and the sender configured, the existing Laravel sch
 
 - `php artisan test tests/Feature/Admin/CrmSmsMessagingTest.php tests/Feature/Admin/AdminSmsMessagesTest.php`
 - `php artisan test tests/Feature/Admin/InboundSmsSyncTest.php tests/Feature/Admin/InboundSmsRecoveryTest.php tests/Feature/Admin/CrmSmsRetrySafetyTest.php`
+- `php artisan test tests/Feature/Admin/CrmSmsMediaTest.php`
 - `npm run build`
 - `npx playwright test --config=playwright.crm-sms.config.ts`
 
-Browser tests use a guarded, separate SQLite database, simulated Twilio sends, captured emails, and desktop/mobile Edge. They cover template management, personalized and free-text sends from both CRM views, and a reply appearing through timeline polling.
+Browser tests use a guarded, separate SQLite database and media directory, simulated Twilio sends/media retrieval, captured emails, and desktop/mobile Edge. They cover template management, personalized and free-text sends, photo/PDF selection and removal, attachment-only messages, incoming image previews, downloads, inbox replies, and viewport overflow.

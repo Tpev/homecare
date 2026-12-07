@@ -359,7 +359,8 @@ class CrmSmsMessagingTest extends TestCase
         Mail::assertSent(IncomingSmsMail::class, function ($mail) {
             $html = $mail->render();
             $this->assertStringContainsString('Could you send the schedule?', $html);
-            $this->assertStringContainsString('https://api.twilio.com/media/example', $html);
+            $this->assertStringContainsString(route('sms.media.show', ['message' => $mail->sms->id, 'index' => 0, 'download' => 1]), html_entity_decode($html));
+            $this->assertStringNotContainsString('https://api.twilio.com/media/example', $html);
             $this->assertStringContainsString('+19195551234', $html);
 
             return true;

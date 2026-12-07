@@ -7,10 +7,16 @@
         <button type="button" wire:click="startMessage" @disabled($showComposer || $pendingMessageId || !$phone || $doNotContact) class="min-h-10 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">Send SMS</button>
     </div>
     @if($doNotContact)<p class="mt-2 text-sm text-rose-700">This lead is marked do not contact.</p>@endif
-    @if($notice)<p role="status" @if($pendingMessageId) wire:poll.5s="refreshPendingMessage" @endif class="mt-3 text-sm text-emerald-800">{{ $notice }}</p>@endif
+    @if($notice)<p role="status" @if($pendingMessageId) wire:poll.5s="refreshPendingMessage" @endif class="mt-3 text-sm {{ $pendingMessageId ? 'text-amber-800' : 'text-emerald-800' }}">{{ $notice }}</p>@endif
 
     @if($showComposer)
-        <form wire:submit="sendMessage" class="mt-4 space-y-3">
+        <form wire:submit="sendMessage" class="mt-4 space-y-3"
+            x-data="{ uploading: false, progress: 0, uploadError: false }"
+            x-on:livewire-upload-start="uploading = true; progress = 0; uploadError = false"
+            x-on:livewire-upload-finish="uploading = false"
+            x-on:livewire-upload-cancel="uploading = false"
+            x-on:livewire-upload-error="uploading = false; uploadError = true"
+            x-on:livewire-upload-progress="progress = $event.detail.progress">
             <p class="text-xs text-slate-600">From {{ $senderPhone ?: 'Sending number not configured' }} · To {{ $phone }}</p>
             <fieldset>
                 <legend class="text-sm font-semibold text-slate-700">Write your message</legend>
@@ -39,16 +45,17 @@
             @endif
             <label class="block">
                 <span class="text-sm font-semibold text-slate-700">Message</span>
-                <textarea wire:model="smsBody" @disabled($pendingMessageId) rows="4" maxlength="1600" required aria-describedby="sms-help-{{ $this->getId() }}" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="Type your message here…"></textarea>
+                <textarea wire:model="smsBody" @disabled($pendingMessageId) rows="4" maxlength="1600" @required(!$attachments) aria-describedby="sms-help-{{ $this->getId() }}" class="mt-1 w-full rounded-xl border-slate-200 text-sm" placeholder="Type your message here…"></textarea>
             </label>
             <p id="sms-help-{{ $this->getId() }}" class="text-xs text-slate-500">Up to 1,600 characters.@if($messageMode === 'template') You can edit the template text before sending.@endif</p>
+            <x-sms-attachment-picker :pending="(bool) $pendingMessageId" />
             @foreach(['smsBody', 'phone', 'send'] as $field)
                 @error($field)<p role="alert" class="text-sm text-rose-700">{{ $message }}</p>@enderror
             @endforeach
             <div class="flex flex-wrap justify-end gap-2">
-                <button type="button" wire:click="$set('showComposer', false)" wire:loading.attr="disabled" wire:target="sendMessage" class="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button>
-                <button type="submit" @disabled($pendingMessageId) wire:loading.attr="disabled" wire:target="sendMessage" class="min-h-10 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
-                    <span wire:loading.remove wire:target="sendMessage">Send text</span><span wire:loading wire:target="sendMessage">Sending…</span>
+                <button type="button" wire:click="$set('showComposer', false)" wire:loading.attr="disabled" wire:target="sendMessage,newAttachments,attachments" :disabled="uploading || @js((bool) $pendingMessageId)" class="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button>
+                <button type="submit" @disabled($pendingMessageId) wire:loading.attr="disabled" wire:target="sendMessage,newAttachments,attachments" :disabled="uploading || @js((bool) $pendingMessageId)" class="min-h-10 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    <span wire:loading.remove wire:target="sendMessage">{{ $attachments ? 'Send message' : 'Send text' }}</span><span wire:loading wire:target="sendMessage">Sending…</span>
                 </button>
             </div>
         </form>
