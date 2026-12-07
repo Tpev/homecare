@@ -1,6 +1,46 @@
 import { expect, test } from '@playwright/test';
 
 for (const role of ['admin', 'customer_success']) {
+    test(`${role} sees informational weekday shifts while inviting`, async ({ page }, testInfo) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.context().route('**/*', route => {
+            const url = new URL(route.request().url());
+            return url.hostname === '127.0.0.1' || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
+        });
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill(`${role}@example.test`);
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto('/admin/customer-care?search=Weekday%20shifts');
+        await page.getByRole('link').filter({ hasText: `Weekday shifts ${role} ${testInfo.project.name}` }).click();
+        await page.waitForFunction(() => (window as any).Livewire?.all().some((component: any) => component.name === 'customer-care.manage-care-request'));
+        await page.getByRole('button', { name: /Find caregivers/ }).first().click();
+        await page.getByRole('searchbox', { name: 'Search caregivers by name, city, or certification' }).fill(`Morgan Weekday ${role} ${testInfo.project.name}`);
+        const card = page.getByTestId('discovery-row').filter({ hasText: `Morgan Weekday ${role} ${testInfo.project.name}` });
+        const indicator = card.getByTestId('caregiver-weekday-shifts');
+        await expect(indicator).toContainText('Existing shifts on 2 of 3 requested days');
+        await expect(indicator.locator('[data-weekday="1"]')).toHaveCSS('background-color', 'rgb(180, 35, 24)');
+        await expect(indicator.locator('[data-weekday="3"]')).toHaveAttribute('data-busy', 'false');
+        await expect(indicator.locator('[data-weekday="5"]')).toHaveAttribute('data-busy', 'true');
+        await indicator.locator('summary').click();
+        await expect(indicator.getByText('Recurring care commitment').first()).toBeVisible();
+        await card.screenshot({ path: testInfo.outputPath('weekday-shifts.png') });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        await card.getByRole('button', { name: 'Invite Morgan', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByTestId('caregiver-weekday-shifts')).toContainText('Existing shifts on 2 of 3 requested days');
+        await dialog.getByRole('button', { name: 'Send invitation', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await page.getByRole('button', { name: /^Invited/ }).click();
+        const invited = page.getByTestId('invitation-row');
+        await expect(invited.getByTestId('caregiver-weekday-shifts')).toContainText('Existing shifts on 2 of 3 requested days');
+        await invited.screenshot({ path: testInfo.outputPath('invited-weekday-shifts.png') });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        expect(errors).toEqual([]);
+    });
+
     test(`${role} ends care and removes a request with one confirmation`, async ({ page }, testInfo) => {
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));

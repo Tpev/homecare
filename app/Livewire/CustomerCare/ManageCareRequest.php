@@ -7,6 +7,7 @@ use App\Models\CareRequest;
 use App\Models\CareRequestApplication;
 use App\Models\CareRequestConversation;
 use App\Models\User;
+use App\Services\CustomerCare\CaregiverWeekdayShifts;
 use App\Services\CustomerCare\CustomerCareAccess;
 use App\Services\CustomerCare\ManagedCareService;
 use App\Services\Marketplace\CaregiverDistanceFilter;
@@ -282,7 +283,25 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
     {
         $this->authorizeWorkspace();
 
-        return parent::render()->with('caregiverDistanceAvailable', app(CaregiverDistanceFilter::class)->hasOrigin($this->requestItem));
+        $view = parent::render();
+        $data = $view->getData();
+        $caregiverIds = collect($data['caregiverInitialSections'])->flatMap(fn ($section) => $section['caregivers'])
+            ->merge($data['caregiverSearchResults'])->merge($data['savedDiscoveryCaregivers'])
+            ->pluck('user_id');
+        if ($this->activeTab === 'invite' && $this->caregiverView === 'invited') {
+            $caregiverIds = $caregiverIds->merge($this->requestItem->invitations->pluck('caregiver_user_id'));
+        }
+        if ($this->activeTab === 'applicants') {
+            $caregiverIds = $caregiverIds->merge($this->visibleApplications->pluck('caregiver_user_id'));
+        }
+        if ($data['confirmingCaregiver']) {
+            $caregiverIds->push($data['confirmingCaregiver']['user_id']);
+        }
+
+        return $view->with([
+            'caregiverDistanceAvailable' => app(CaregiverDistanceFilter::class)->hasOrigin($this->requestItem),
+            'caregiverWeekdayShifts' => app(CaregiverWeekdayShifts::class)->forCaregivers($this->requestItem, $caregiverIds->all()),
+        ]);
     }
 
     public function updatedCaregiverDistanceMiles(): void

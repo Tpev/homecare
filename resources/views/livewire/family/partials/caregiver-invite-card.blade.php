@@ -12,6 +12,9 @@
         @if ($staffWorkspace && isset($caregiver['distance_miles']))
             <p class="hc-candidate-meta">{{ $caregiver['distance_miles'] < 1 ? 'Less than 1 mile' : 'About '.number_format($caregiver['distance_miles'], 0).' miles' }} from care location</p>
         @endif
+        @if ($staffWorkspace)
+            @include('livewire.customer-care.partials.caregiver-weekday-shifts', ['caregiverId' => $caregiver['user_id']])
+        @endif
         <div class="hc-candidate-metrics">
             @if($caregiver['reviews_count'] > 0)
                 <span>★ {{ number_format($caregiver['average_rating'], 1) }} · {{ $caregiver['reviews_count'] }} {{ \Illuminate\Support\Str::plural('review', $caregiver['reviews_count']) }}</span>

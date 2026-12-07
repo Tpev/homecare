@@ -68,6 +68,9 @@
                             The caregiver can review the request before replying.
                         </p>
 
+                        @if ($staffWorkspace)
+                            @include('livewire.customer-care.partials.caregiver-weekday-shifts', ['caregiverId' => $confirmingCaregiver['user_id']])
+                        @endif
                         <x-caregiver-certification-tags :summary="$confirmingCaregiver['certification_summary']" class="mt-4" />
 
                         <div class="mt-5">

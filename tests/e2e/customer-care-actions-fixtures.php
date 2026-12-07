@@ -118,6 +118,25 @@ foreach (['admin', 'customer_success'] as $role) {
             'selected_days' => [1, 3], 'offered_schedule' => $shared->offer($changed, [1, 3]), 'schedule_fingerprint' => $shared->fingerprint($changed)]);
         $changed->update(['recurring_start_time' => '17:00', 'recurring_end_time' => '19:00']);
 
+        $weekdayCaregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Morgan Weekday '.$role.' '.$device]);
+        $weekdayProfile = App\Models\CaregiverProfile::create(['user_id' => $weekdayCaregiver->id,
+            'slug' => 'weekday-'.$weekdayCaregiver->id, 'status' => 'active', 'platform_hourly_rate' => 28,
+            'screening_initial_approved_at' => now(), 'identity_verified_at' => now(), 'years_experience' => 5,
+            'bio' => 'Experienced caregiver offering companionship and practical help.',
+            'service_area_zip' => '27601', 'service_radius_miles' => 10, 'is_accepting_new_clients' => true]);
+        $weekdayProfile->skills()->sync([App\Models\Skill::firstOrCreate(['name' => 'Companionship'])->id]);
+        $weekdayProfile->languages()->sync([App\Models\Language::firstOrCreate(['name' => 'English'])->id]);
+        $weekdayProfile->availabilities()->create(['day_of_week' => 1, 'start_time' => '08:00', 'end_time' => '18:00']);
+        $weekdayRequest = $changed->replicate()->unsetRelations();
+        $weekdayRequest->forceFill(['title' => 'Weekday shifts '.$role.' '.$device, 'recurring_days' => [1, 3, 5],
+            'recurring_start_time' => '08:00', 'recurring_end_time' => '10:00'])->save();
+        $weekdayRequest->recipient()->create(['full_name' => 'Weekday Family', 'relationship_to_family' => 'Parent']);
+        $weekdayRequest->tasks()->sync($request->tasks->modelKeys());
+        App\Models\CarePlan::create(['family_user_id' => $family->id, 'caregiver_user_id' => $weekdayCaregiver->id,
+            'status' => 'active', 'title' => 'Existing afternoon commitment', 'starts_on' => now()->toDateString(),
+            'timezone' => config('app.timezone'), 'schedule_days' => [1, 5],
+            'schedule_start_time' => '16:00', 'schedule_end_time' => '18:00', 'hourly_rate' => 28]);
+
         $removal = $changed->replicate()->unsetRelations();
         $removal->forceFill(['title' => 'End and remove '.$role.' '.$device, 'recurring_days' => [2, 4],
             'recurring_start_time' => '10:00', 'recurring_end_time' => '12:00'])->save();

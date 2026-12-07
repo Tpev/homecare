@@ -20,6 +20,11 @@
                 <article class="hc-invited-row" data-testid="invitation-row">
                     <div class="hc-candidate-avatar" aria-hidden="true">{{ \Illuminate\Support\Str::of($invitation->caregiver?->name ?: 'Caregiver')->explode(' ')->take(2)->map(fn ($part) => \Illuminate\Support\Str::substr($part, 0, 1))->implode('') }}</div>
                     <div><h3>{{ $invitation->caregiver?->name ?: 'Caregiver' }}</h3><p class="hc-recruit-caption">Sent {{ $invitation->created_at?->format('M j, Y · g:i A') }}@if ($invitation->responded_at) · Replied {{ $invitation->responded_at->format('M j, Y · g:i A') }}@endif</p><span class="hc-candidate-status">{{ match($inviteState) { 'pending' => 'Invitation sent', 'accepted' => 'Invitation accepted', default => ucfirst($inviteState) } }}</span></div>
+                    @if ($staffWorkspace)
+                        <div class="hc-invitation-weekday-shifts">
+                            @include('livewire.customer-care.partials.caregiver-weekday-shifts', ['caregiverId' => $invitation->caregiver_user_id])
+                        </div>
+                    @endif
                     <div class="hc-candidate-actions">@if ($inviteCard)
                         <a href="{{ $inviteCard['profile_url'] }}" wire:navigate class="hc-secondary-button">View profile</a>
                         @if ($inviteCard['reply_url'])<a href="{{ $inviteCard['reply_url'] }}" wire:navigate class="hc-primary-button">View reply</a>

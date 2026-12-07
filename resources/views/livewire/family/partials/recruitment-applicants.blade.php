@@ -61,6 +61,9 @@
                         <span class="hc-recruit-chip">{{ $applicationStatusLabel }}</span>
                     </div>
                     <p class="hc-candidate-meta">{{ collect([$application->caregiver->city, $application->caregiver->state])->filter()->join(', ') ?: 'Location not listed' }}</p>
+                    @if ($staffWorkspace)
+                        @include('livewire.customer-care.partials.caregiver-weekday-shifts', ['caregiverId' => $application->caregiver_user_id])
+                    @endif
                     <div class="hc-candidate-metrics">
                         <span>{{ $yearsExperience }} {{ \Illuminate\Support\Str::plural('year', $yearsExperience) }} experience</span>
                         @if($reviewsCount > 0 && $caregiverProfile?->average_rating)

@@ -113,6 +113,20 @@
 .hc-recruit-result-heading h3 { color:#24302d; font:600 13px/1.5 Inter,sans-serif; }
 .hc-recruit-result-heading p { margin-top:4px; color:#526258; font-size:12px; line-height:1.6; }
 .hc-candidate-list { min-width:0; }
+.hc-weekday-shifts { margin-top:10px; min-width:0; color:#526258; font-size:12px; line-height:1.5; }
+.hc-weekday-shifts > summary { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; cursor:pointer; list-style:none; border-radius:6px; }
+.hc-weekday-shifts > summary::-webkit-details-marker { display:none; }
+.hc-weekday-shifts > summary:focus-visible { outline:2px solid #4f6faf; outline-offset:4px; }
+.hc-weekday-shifts-label { font-weight:600; }
+.hc-weekday-shifts-days { display:flex; flex-wrap:wrap; gap:5px; }
+.hc-weekday-shift { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:44px; padding:5px 9px; border:1px solid #b7c1b9; border-radius:6px; background:#fffdfa; color:#485e53; font-weight:600; }
+.hc-weekday-shift--busy { border-color:#b42318; background:#b42318; color:#fff; }
+.hc-weekday-shift--busy > span[aria-hidden] { display:inline-grid; place-items:center; width:13px; height:13px; border:1px solid currentColor; border-radius:50%; font-size:10px; line-height:1; }
+.hc-weekday-shifts-caption { flex-basis:100%; font-size:11px; }
+.hc-weekday-shifts-detail { margin-top:8px; padding:10px 12px; border:1px solid #e4ddd3; border-radius:8px; background:#fff; overflow-wrap:anywhere; }
+.hc-weekday-shifts-detail p + p,.hc-weekday-shifts-detail ul { margin-top:8px; }
+.hc-weekday-shifts-detail li { margin:8px 0; }
+.hc-invitation-weekday-shifts { grid-column:2 / -1; grid-row:2; min-width:0; }
 .hc-candidate { display:grid; grid-template-columns:56px minmax(0,1fr) auto; gap:14px 16px; align-items:start; min-width:0; padding:24px; border-bottom:1px solid #e5e8e1; background:#fffdfa; }
 .hc-candidate:last-child { border-bottom:0; border-radius:0 0 12px 12px; }
 .hc-candidate-avatar { display:grid; place-items:center; width:56px; height:56px; flex-shrink:0; overflow:hidden; border-radius:50%; background:#e4ece0; color:#23483f; font-size:17px; font-weight:500; }
