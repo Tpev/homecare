@@ -45,31 +45,8 @@ class DiditVerifiedIdentityService
 
     private function snapshotFromVerification(?CaregiverIdentityVerification $verification): ?array
     {
-        if (! $verification || $verification->identityStatus() !== 'approved' || ! $this->isRealSession($verification)) {
-            return null;
-        }
-        $acceptedStatuses = $verification->hasUnrevokedApproval()
-            ? ['approved', 'expired', 'kyc expired'] : ['approved'];
-        $payload = $verification->provider_decision_payload;
-        if (! $verification->provider_confirmed_at || ! is_array($payload)) {
-            // Legacy webhooks were persisted only after signature validation. Admin overrides
-            // replace the webhook payload and therefore cannot satisfy this evidence check.
-            $webhook = (array) $verification->webhook_payload;
-            if (! $verification->last_webhook_at
-                || ($webhook['session_id'] ?? null) !== $verification->didit_session_id
-                || ! in_array(strtolower((string) ($webhook['status'] ?? '')), $acceptedStatuses, true)
-                || isset($webhook['source'])) {
-                return null;
-            }
-            $payload = $webhook['decision'] ?? $verification->decision_payload;
-        }
-        if (! is_array($payload) || isset($payload['source'])
-            || ($payload['provider'] ?? '') === 'didit_bypass'
-            || ! in_array(strtolower((string) ($payload['status'] ?? 'Approved')), $acceptedStatuses, true)) {
-            return null;
-        }
-        $decision = $payload['decision'] ?? $payload;
-        if (! is_array($decision) || isset($decision['source']) || ($decision['provider'] ?? '') === 'didit_bypass') {
+        $decision = $this->verifiedDecisionFromVerification($verification);
+        if ($decision === null) {
             return null;
         }
         $documents = $decision['id_verifications'] ?? $decision['id_verification'] ?? [];
@@ -98,6 +75,82 @@ class DiditVerifiedIdentityService
         return null;
     }
 
+    /** A trusted approval can exist even when the retained decision lacks a legal name. */
+    private function verifiedDecisionFromVerification(?CaregiverIdentityVerification $verification): ?array
+    {
+        if (! $verification || $verification->identityStatus() !== 'approved' || ! $this->isRealSession($verification)) {
+            return null;
+        }
+        $acceptedStatuses = $verification->hasUnrevokedApproval()
+            ? ['approved', 'expired', 'kyc expired'] : ['approved'];
+        $payload = $verification->provider_decision_payload;
+        if (! $verification->provider_confirmed_at || ! is_array($payload)) {
+            // Legacy webhooks were persisted only after signature validation. Admin overrides
+            // replace the webhook payload and therefore cannot satisfy this evidence check.
+            $webhook = (array) $verification->webhook_payload;
+            if (! $verification->last_webhook_at
+                || ($webhook['session_id'] ?? null) !== $verification->didit_session_id
+                || ! in_array(strtolower((string) ($webhook['status'] ?? '')), $acceptedStatuses, true)
+                || isset($webhook['source'])) {
+                return null;
+            }
+            $payload = $webhook['decision'] ?? $verification->decision_payload ?? [];
+        }
+        if (! is_array($payload) || isset($payload['source'])
+            || ($payload['provider'] ?? '') === 'didit_bypass'
+            || ! in_array(strtolower((string) ($payload['status'] ?? 'Approved')), $acceptedStatuses, true)) {
+            return null;
+        }
+        $decision = $payload['decision'] ?? $payload;
+        if (! is_array($decision) || isset($decision['source']) || ($decision['provider'] ?? '') === 'didit_bypass') {
+            return null;
+        }
+
+        return $decision;
+    }
+
+    /** Repair an expired pointer without turning an unfinished attempt into an approval. */
+    public function restoreApprovedSession(CaregiverProfile $profile): bool
+    {
+        return DB::transaction(function () use ($profile): bool {
+            $profile = CaregiverProfile::lockForUpdate()->findOrFail($profile->id);
+            if (! in_array($profile->identity_verification_status, ['expired', 'kyc_expired'], true)) {
+                return false;
+            }
+            $attempts = $profile->identityVerifications()->orderByDesc('approved_at')->orderByDesc('id')->lockForUpdate()->get();
+            $current = $profile->identity_verification_session_id
+                ? $attempts->firstWhere('didit_session_id', $profile->identity_verification_session_id)
+                : $attempts->sortByDesc('id')->first();
+            if (! $current || ! in_array($current->status, ['approved', 'expired', 'kyc_expired'], true)) {
+                return false;
+            }
+            $approved = $current->hasUnrevokedApproval() && $this->verifiedDecisionFromVerification($current) !== null
+                ? $current
+                : $attempts->first(fn (CaregiverIdentityVerification $attempt) => $attempt->hasUnrevokedApproval()
+                    && $this->verifiedDecisionFromVerification($attempt) !== null);
+            if (! $approved || $attempts->contains(function (CaregiverIdentityVerification $attempt) use ($approved): bool {
+                $declinedAt = $attempt->declined_at
+                    ?? ($attempt->status === 'declined' ? ($attempt->last_webhook_at ?? $attempt->updated_at) : null);
+
+                return $declinedAt && $declinedAt->gte($approved->approved_at);
+            })) {
+                return false;
+            }
+            $profile->forceFill([
+                'identity_verification_status' => 'approved',
+                'identity_verification_session_id' => $approved->didit_session_id,
+                'identity_verified_at' => $profile->identity_verified_at ?: $approved->approved_at,
+            ])->save();
+            app(ScreeningAuditService::class)->record(null, null, 'identity_session_restored', [
+                'caregiver_profile_id' => $profile->id,
+                'previous_verification_id' => $current->id,
+                'verification_id' => $approved->id,
+            ]);
+
+            return true;
+        }, 3);
+    }
+
     public function currentVerification(CaregiverProfile $profile): ?CaregiverIdentityVerification
     {
         return $profile->identityVerifications()
@@ -117,6 +170,9 @@ class DiditVerifiedIdentityService
 
     public function reconcile(CaregiverProfile $profile): void
     {
+        if ($this->restoreApprovedSession($profile)) {
+            $profile->refresh();
+        }
         $verification = $this->currentVerification($profile);
         if (! $verification || ! $this->isRealSession($verification)) {
             return;
@@ -143,9 +199,9 @@ class DiditVerifiedIdentityService
                 'provider_confirmed_at' => now(),
                 'approved_at' => $status === 'approved' && ! $freshVerification->hasUnrevokedApproval() ? now() : $freshVerification->approved_at,
                 'declined_at' => $status === 'declined' ? now() : $freshVerification->declined_at]);
-            if ((! $freshProfile->identity_verification_session_id
-                || $freshProfile->identity_verification_session_id === $verification->didit_session_id)
-                && ! $freshProfile->identityVerifications()->where('id', '>', $verification->id)->exists()) {
+            if ($freshProfile->identity_verification_session_id === $verification->didit_session_id
+                || (! $freshProfile->identity_verification_session_id
+                    && ! $freshProfile->identityVerifications()->where('id', '>', $verification->id)->exists())) {
                 $freshProfile->forceFill(['identity_verification_status' => $freshVerification->identityStatus(),
                     'identity_verification_session_id' => $verification->didit_session_id,
                     'identity_verification_checked_at' => now(),

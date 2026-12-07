@@ -61,9 +61,8 @@ class CaregiverScreeningService
             $profile = CaregiverProfile::lockForUpdate()->findOrFail($profile->id);
             // Repair historical provider-expiry labels using retained verified evidence.
             // The six-month background-check cycle and work access are independent.
-            if (in_array($profile->identity_verification_status, ['expired', 'kyc_expired'], true)
-                && $this->identity->snapshot($profile)) {
-                $profile->update(['identity_verification_status' => 'approved']);
+            if ($this->identity->restoreApprovedSession($profile)) {
+                $profile->refresh();
             }
             if (CaregiverScreeningCase::where('open_profile_id', $profile->id)->lockForUpdate()->first(['id'])
                 || ! CaregiverScreeningCase::where('caregiver_profile_id', $profile->id)->lockForUpdate()->first(['id'])) {

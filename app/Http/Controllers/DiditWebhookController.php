@@ -94,6 +94,10 @@ class DiditWebhookController extends Controller
                     : $profile->identity_verified_at,
             ])->save();
 
+            if (in_array($normalizedStatus, ['expired', 'kyc_expired'], true)) {
+                app(DiditVerifiedIdentityService::class)->restoreApprovedSession($profile);
+            }
+
             $logAction = match ($normalizedStatus) {
                 CaregiverIdentityVerification::STATUS_APPROVED => 'identity_auto_verified',
                 CaregiverIdentityVerification::STATUS_DECLINED => 'identity_auto_declined',
