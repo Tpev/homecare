@@ -521,6 +521,15 @@ prepaid_compatibility_files_for_version() {
   if (( version >= 4 )); then manual_reconciliation_compatibility_files; fi
   if (( version >= 4 )); then partner_crm_compatibility_files; fi
   if (( version >= 4 )); then partner_account_tools_compatibility_files; fi
+  if (( version >= 4 )); then caregiver_weekday_shift_compatibility_files; fi
+}
+
+caregiver_weekday_shift_compatibility_files() {
+  cat <<'FILES'
+app/Services/CustomerCare/CaregiverWeekdayShifts.php
+resources/views/livewire/customer-care/partials/caregiver-weekday-shifts.blade.php
+resources/css/care-recruitment.css
+FILES
 }
 
 partner_account_tools_compatibility_files() {
