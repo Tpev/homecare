@@ -55,19 +55,22 @@ class DiditWebhookController extends Controller
             if ($verification->status === 'approved' && in_array($normalizedStatus, ['not_started', 'in_progress'], true) && ! $incomingTime) {
                 return;
             }
+            $preserveCompletion = $verification->approved_at && in_array($normalizedStatus, ['expired', 'kyc_expired'], true);
+            $completedAt = ! $preserveCompletion && in_array($normalizedStatus, [
+                CaregiverIdentityVerification::STATUS_APPROVED,
+                CaregiverIdentityVerification::STATUS_DECLINED,
+                CaregiverIdentityVerification::STATUS_ABANDONED,
+                CaregiverIdentityVerification::STATUS_EXPIRED,
+            ], true) ? now() : $verification->completed_at;
             $verification->forceFill([
                 'status' => $normalizedStatus,
                 'decision_payload' => $decision ?? $verification->decision_payload,
                 'provider_confirmed_at' => now(),
-                'provider_decision_payload' => ['status' => $payload['status'] ?? '', 'decision' => $decision ?? data_get($verification->provider_decision_payload, 'decision', [])],
+                'provider_decision_payload' => ['status' => $payload['status'] ?? '', 'decision' => $decision
+                    ?? data_get($verification->provider_decision_payload, 'decision', $verification->provider_decision_payload ?? $verification->decision_payload ?? [])],
                 'webhook_payload' => $payload,
                 'last_webhook_at' => now(),
-                'completed_at' => in_array($normalizedStatus, [
-                    CaregiverIdentityVerification::STATUS_APPROVED,
-                    CaregiverIdentityVerification::STATUS_DECLINED,
-                    CaregiverIdentityVerification::STATUS_ABANDONED,
-                    CaregiverIdentityVerification::STATUS_EXPIRED,
-                ], true) ? now() : $verification->completed_at,
+                'completed_at' => $completedAt,
                 'approved_at' => $normalizedStatus === CaregiverIdentityVerification::STATUS_APPROVED
                     ? now()
                     : $verification->approved_at,
@@ -83,7 +86,7 @@ class DiditWebhookController extends Controller
                 return;
             }
             $profile->forceFill([
-                'identity_verification_status' => $normalizedStatus,
+                'identity_verification_status' => $verification->identityStatus(),
                 'identity_verification_session_id' => $sessionId,
                 'identity_verification_checked_at' => now(),
                 'identity_verified_at' => $normalizedStatus === CaregiverIdentityVerification::STATUS_APPROVED

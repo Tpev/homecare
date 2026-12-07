@@ -12,19 +12,23 @@
     </x-slot>
 
     @php
-        $statusLabel = match ($profile->identity_verification_status) {
+        $identityStatus = $profile->identity_verification_status;
+        if ($currentAttempt?->identityStatus() === 'approved' && in_array($identityStatus, ['expired', 'kyc_expired'], true)) {
+            $identityStatus = 'approved';
+        }
+        $statusLabel = match ($identityStatus) {
             'approved' => 'Approved',
             'in_review' => 'In review',
             'in_progress' => 'In progress',
             'declined' => 'Declined',
             'abandoned' => 'Abandoned',
-            'expired' => 'Expired',
-            'kyc_expired' => 'Verification expired',
+            'expired' => 'Verification link expired',
+            'kyc_expired' => 'Verification needed',
             'error' => 'Error',
             default => 'Not started',
         };
 
-        $statusColor = match ($profile->identity_verification_status) {
+        $statusColor = match ($identityStatus) {
             'approved' => 'green',
             'in_review' => 'yellow',
             'kyc_expired' => 'yellow',
@@ -65,25 +69,23 @@
                     </div>
                 </div>
 
-                <form method="POST" action="{{ route('caregiver.verification.session') }}">
-                    @csrf
-                    <x-button color="blue" type="submit">
-                        {{ match ($profile->identity_verification_status) {
-                            'kyc_expired' => 'Renew verification',
-                            'approved' => 'Start new verification',
-                            default => 'Start verification',
-                        } }}
-                    </x-button>
-                </form>
+                @if ($identityStatus !== 'approved')
+                    <form method="POST" action="{{ route('caregiver.verification.session') }}">
+                        @csrf
+                        <x-button color="blue" type="submit">
+                            Start verification
+                        </x-button>
+                    </form>
+                @endif
             </div>
 
-            @if ($profile->identity_verification_status === 'kyc_expired')
-                <x-alert color="yellow">Your previous identity verification has expired. Please renew it so your screening review can proceed.</x-alert>
+            @if ($identityStatus === 'approved')
+                <x-alert color="green">Your identity is verified. Identity verification does not expire. Background checks are reviewed separately.</x-alert>
+            @else
+                <div class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                    You will be redirected to Didit to scan your ID and take a selfie. Results are synced automatically in a few seconds.
+                </div>
             @endif
-
-            <div class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
-                You will be redirected to Didit to scan your ID and take a selfie. Results are synced automatically in a few seconds.
-            </div>
         </section>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
@@ -99,7 +101,7 @@
                 @forelse ($recentAttempts as $attempt)
                     <div class="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <p class="text-sm font-medium text-slate-900">Session {{ $attempt->didit_session_id }}</p>
+                            <p class="text-sm font-medium text-slate-900">Provider session {{ $attempt->didit_session_id }}</p>
                             <p class="text-xs text-slate-500">
                                 Started {{ optional($attempt->started_at)->format('M d, Y H:i') ?? '-' }}
                                 @if ($attempt->last_webhook_at)

@@ -123,11 +123,10 @@ class CaregiverScreeningLifecycleTest extends TestCase
 
         $this->artisan('screening:sync', ['--refresh-identities' => true])->assertSuccessful();
         $this->assertDatabaseCount('caregiver_screening_cases', 1);
-        $this->assertSame('awaiting_kyc', $case->fresh()->status);
-        Queue::assertNothingPushed();
+        $this->assertSame('queued', $case->fresh()->status);
     }
 
-    public function test_kyc_expired_backfill_does_not_approve_a_new_caregiver_from_an_old_approved_document(): void
+    public function test_identity_expiry_does_not_replace_initial_background_check_approval(): void
     {
         $profile = $this->profile(['screening_legacy_at' => null, 'screening_legacy_access' => false]);
         $case = $this->backfillExpiredKyc($profile);
@@ -171,25 +170,50 @@ class CaregiverScreeningLifecycleTest extends TestCase
         $this->artisan('screening:sync', ['--refresh-identities' => true])->assertSuccessful();
 
         $this->assertSame(CaregiverIdentityVerification::STATUS_KYC_EXPIRED, $verification->fresh()->status);
-        $this->assertSame(CaregiverIdentityVerification::STATUS_KYC_EXPIRED, $profile->fresh()->identity_verification_status);
+        $this->assertSame(CaregiverIdentityVerification::STATUS_APPROVED, $profile->fresh()->identity_verification_status);
         $this->assertSame($response, $verification->fresh()->provider_decision_payload);
         $this->assertNotNull($verification->fresh()->provider_confirmed_at);
         $this->assertTrue($approvedAt->equalTo($verification->fresh()->approved_at));
-        $this->assertNull(app(DiditVerifiedIdentityService::class)->snapshot($profile->fresh()));
+        $this->assertSame('Alex Example', app(DiditVerifiedIdentityService::class)->snapshot($profile->fresh())['full_name']);
         $this->assertSame('active', $profile->fresh()->status);
         $this->assertNull($profile->fresh()->screening_suspended_at);
         $case = CaregiverScreeningCase::where('open_profile_id', $profile->id)->sole();
-        $this->assertSame('awaiting_kyc', $case->status);
+        $this->assertSame('queued', $case->status);
         $this->assertSame('pending', $case->search_status);
-        $this->assertNull($case->identity_snapshot);
+        $this->assertSame('Alex Example', $case->identity_snapshot['full_name']);
         $this->assertNull($case->outcome);
         $this->assertNull($case->decision);
         $event = ScreeningAuditEvent::where('event_type', 'didit_reconciled')->sole();
         $this->assertSame($profile->id, $event->payload['caregiver_profile_id']);
         $this->assertSame('kyc_expired', $event->payload['status']);
-        Queue::assertNothingPushed();
 
         return $case;
+    }
+
+    public function test_sync_repairs_historical_identity_expiry_without_renewing_background_checks(): void
+    {
+        $approvedAt = now()->subMonths(7)->startOfDay();
+        $dueAt = now()->subMonth()->startOfDay();
+        $profile = $this->profile(['identity_verification_status' => 'expired',
+            'screening_initial_approved_at' => $approvedAt, 'screening_next_due_at' => $dueAt]);
+        $profile->identityVerifications()->update(['status' => 'expired']);
+        CaregiverScreeningCase::create(['caregiver_profile_id' => $profile->id, 'caregiver_user_id' => $profile->user_id,
+            'kind' => 'initial', 'status' => 'completed', 'decision' => 'approve', 'due_at' => $approvedAt, 'completed_at' => $approvedAt]);
+        Http::preventStrayRequests();
+
+        $this->artisan('screening:sync', ['--dry-run' => true])->assertSuccessful();
+        $this->assertSame('expired', $profile->fresh()->identity_verification_status);
+        $this->assertDatabaseCount('caregiver_screening_cases', 1);
+
+        $this->artisan('screening:sync')->assertSuccessful();
+        $this->assertSame('approved', $profile->fresh()->identity_verification_status);
+        $this->assertTrue($approvedAt->equalTo($profile->fresh()->screening_initial_approved_at));
+        $this->assertTrue($dueAt->equalTo($profile->fresh()->screening_next_due_at));
+        $case = CaregiverScreeningCase::where('open_profile_id', $profile->id)->sole();
+        $this->assertSame('recurring', $case->kind);
+        $this->assertSame('queued', $case->status);
+        $this->assertSame('expired', $profile->latestIdentityVerification->status);
+        Http::assertNothingSent();
     }
 
     public function test_admin_override_and_bypass_do_not_count_as_successful_didit(): void

@@ -85,7 +85,7 @@ class CaregiverScreeningQueueTest extends TestCase
             $profile = $hidden->profile;
             $verification = $profile->identityVerifications()->first();
             if (in_array($reason, ['in_progress', 'declined', 'kyc_expired'], true)) {
-                $verification->update(['status' => $reason]);
+                $verification->update(['status' => $reason, 'approved_at' => null]);
             } elseif ($reason === 'bypass') {
                 $verification->update(['didit_session_id' => 'bypass_'.$profile->id]);
                 $profile->update(['identity_verification_session_id' => $verification->didit_session_id]);
@@ -167,7 +167,7 @@ class CaregiverScreeningQueueTest extends TestCase
             ->call('selectCase', $hidden->id);
     }
 
-    public function test_selected_case_is_removed_when_its_current_verification_expires(): void
+    public function test_provider_expiry_does_not_remove_verified_identity_from_background_review(): void
     {
         $case = $this->makeCase('legacy', ['screening_legacy_access' => true]);
         $next = $this->makeCase('initial', ['status' => 'under_review']);
@@ -175,8 +175,8 @@ class CaregiverScreeningQueueTest extends TestCase
             ->assertSet('selectedId', $case->id);
         $case->profile->identityVerifications()->update(['status' => 'kyc_expired']);
 
-        $component->call('$refresh')->assertSet('selectedId', $next->id)
-            ->assertViewHas('cases', fn ($cases) => $cases->pluck('id')->all() === [$next->id]);
+        $component->call('$refresh')->assertSet('selectedId', $case->id)
+            ->assertViewHas('cases', fn ($cases) => $cases->pluck('id')->all() === [$case->id, $next->id]);
         $this->assertSame('active', $case->profile->fresh()->status);
         $this->assertTrue($case->profile->fresh()->screening_legacy_access);
     }
@@ -208,7 +208,7 @@ class CaregiverScreeningQueueTest extends TestCase
             'open_profile_id' => $case->caregiver_profile_id, 'kind' => 'recurring', 'status' => 'awaiting_kyc',
             'due_at' => now(), 'lock_version' => 0, 'identity_snapshot' => null, 'search_status' => 'pending',
         ]);
-        $case->profile->identityVerifications()->update(['status' => 'kyc_expired']);
+        $case->profile->identityVerifications()->update(['status' => 'declined', 'declined_at' => now()]);
 
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(CaregiverReviewsQueue::class)
             ->assertSet('selectedId', null)
@@ -605,11 +605,11 @@ class CaregiverScreeningQueueTest extends TestCase
         $this->assertNotNull($case->profile->fresh()->screening_suspended_at);
     }
 
-    public function test_expired_kyc_suspension_can_be_inspected_but_cannot_start_a_restoration_review(): void
+    public function test_declined_identity_suspension_can_be_inspected_but_cannot_start_a_restoration_review(): void
     {
         $case = $this->makeCase('legacy', ['status' => 'suspended', 'screening_legacy_at' => now(), 'screening_legacy_access' => true]);
         $case->update(['status' => 'completed', 'open_profile_id' => null, 'decision' => 'suspend', 'completed_at' => now()]);
-        $case->profile->identityVerifications()->update(['status' => 'kyc_expired']);
+        $case->profile->identityVerifications()->update(['status' => 'declined', 'declined_at' => now()]);
 
         Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(CaregiverReviewsQueue::class)
             ->set('filter', 'suspended')->assertSet('selectedId', $case->id)->assertViewHas('suspendedCount', 1)
@@ -711,7 +711,7 @@ class CaregiverScreeningQueueTest extends TestCase
         if ($verified) {
             $verification = $profile->identityVerifications()->create([
                 'user_id' => $user->id, 'didit_session_id' => 'screening-ui-session-'.$profile->id,
-                'status' => 'approved', 'provider_confirmed_at' => now(),
+                'status' => 'approved', 'approved_at' => now(), 'provider_confirmed_at' => now(),
                 'provider_decision_payload' => ['status' => 'Approved', 'id_verifications' => [[
                     'status' => 'Approved', 'first_name' => 'Jane', 'last_name' => 'Example', 'date_of_birth' => '1980-01-02',
                 ]]],

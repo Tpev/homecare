@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CaregiverProfile;
 use App\Services\Didit\DiditSessionService;
+use App\Services\Screening\DiditVerifiedIdentityService;
 use App\Support\CaregiverOnboardingState;
 use App\Support\FunnelTracker;
 use Illuminate\Http\Client\RequestException;
@@ -36,7 +37,7 @@ class CaregiverIdentityVerificationController extends Controller
 
         return view('caregiver.identity-verification', [
             'profile' => $profile,
-            'latestAttempt' => $profile->latestIdentityVerification,
+            'currentAttempt' => app(DiditVerifiedIdentityService::class)->currentVerification($profile),
             'recentAttempts' => $recentAttempts,
             'onboarding' => $onboarding,
         ]);

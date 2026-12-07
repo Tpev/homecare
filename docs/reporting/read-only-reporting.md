@@ -50,6 +50,8 @@ The existing deployment process loads the prepared verifier and rebuilds Laravel
 
 All metrics carry the snapshot time, reporting interval, rule version, denominator, exclusions, and dataset/field availability. Approved local exclusions use exact record IDs plus a reason; test/demo-looking text is a question, never an automatic deletion. Household-level conversions use explicit family-account links; unmatched leads are reported separately, not guessed by email or name. A family can have repeat inquiries without becoming multiple new customers.
 
+Completed caregiver identity verification does not expire in LoLo; background checks have the six-month review cycle. Older snapshots can contain provider `expired` or `kyc_expired` labels alongside a prior `identity_verified_at`. Do not describe those labels as expired identity, failed verification, or a booking blocker. Assess work eligibility separately from `status`, `screening_suspended_at`, and either `screening_legacy_access` or `screening_initial_approved_at`; missing eligibility fields mean unknown. Use `screening_next_due_at` for background-review timing. An overdue background review alone does not establish a suspension.
+
 | Measure | Definition and limits |
 |---|---|
 | New demand | Family lead submissions/creation in the period; distinct linked households also shown. Referral/job inquiries are separate; manual misclassification requires confirmation. |

@@ -10,6 +10,7 @@ use App\Services\Screening\DiditVerifiedIdentityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DiditIdentityVerificationTest extends TestCase
@@ -161,7 +162,13 @@ class DiditIdentityVerificationTest extends TestCase
         ]);
     }
 
-    public function test_kyc_expired_webhook_preserves_legacy_access_and_prior_verification_history(): void
+    public static function expiryStatuses(): array
+    {
+        return [['Expired', 'expired'], ['Kyc Expired', 'kyc_expired']];
+    }
+
+    #[DataProvider('expiryStatuses')]
+    public function test_provider_expiry_keeps_completed_identity_valid(string $providerStatus, string $storedStatus): void
     {
         Queue::fake();
         config()->set('services.didit.webhook_secret', 'webhook-secret');
@@ -189,19 +196,19 @@ class DiditIdentityVerificationTest extends TestCase
         ]);
         $this->assertNotNull(app(DiditVerifiedIdentityService::class)->snapshot($profile));
 
-        $payload = ['session_id' => 'sess_kyc_expired', 'status' => 'Kyc Expired'];
+        $payload = ['session_id' => 'sess_kyc_expired', 'status' => $providerStatus];
         $signature = hash_hmac('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES), 'webhook-secret');
         $this->postJson(route('webhooks.didit.identity'), $payload, ['X-Signature-V2' => $signature])->assertOk();
 
         $profile->refresh();
         $verification->refresh();
-        $this->assertSame('kyc_expired', $profile->identity_verification_status);
-        $this->assertSame('kyc_expired', $verification->status);
-        $this->assertSame('Kyc Expired', $verification->provider_decision_payload['status']);
+        $this->assertSame('approved', $profile->identity_verification_status);
+        $this->assertSame($storedStatus, $verification->status);
+        $this->assertSame($providerStatus, $verification->provider_decision_payload['status']);
         $this->assertTrue($verification->approved_at->equalTo($approvedAt));
         $this->assertTrue($verification->completed_at->equalTo($approvedAt));
         $this->assertTrue($profile->identity_verified_at->equalTo($approvedAt));
-        $this->assertNull(app(DiditVerifiedIdentityService::class)->snapshot($profile));
+        $this->assertSame('Jane Doe', app(DiditVerifiedIdentityService::class)->snapshot($profile)['full_name']);
         $this->assertSame('active', $profile->status);
         $this->assertTrue($profile->screening_legacy_access);
         $this->assertNull($profile->screening_suspended_at);
@@ -209,23 +216,14 @@ class DiditIdentityVerificationTest extends TestCase
         $this->assertTrue(app(CaregiverWorkEligibility::class)->allowsNewWork($profile));
         $this->assertDatabaseHas('caregiver_moderation_logs', [
             'caregiver_profile_id' => $profile->id,
-            'action' => 'identity_auto_kyc_expired',
+            'action' => 'identity_auto_'.$storedStatus,
         ]);
         Queue::assertNothingPushed();
     }
 
-    public function test_caregiver_can_renew_expired_kyc_without_losing_legacy_access(): void
+    public function test_previously_verified_caregiver_is_not_asked_to_renew_identity(): void
     {
-        config()->set('services.didit.api_key', 'test-key');
-        config()->set('services.didit.workflow_id', 'workflow-123');
-        config()->set('services.didit.base_url', 'https://verification.didit.me');
-        Http::fake([
-            'https://verification.didit.me/v3/session/*' => Http::response([
-                'session_id' => 'sess_renewed',
-                'verification_url' => 'https://verify.didit.me/session/sess_renewed',
-                'status' => 'Not Started',
-            ], 201),
-        ]);
+        Http::fake();
         $caregiver = User::factory()->create(['role' => 'caregiver']);
         $profile = CaregiverProfile::query()->create([
             'user_id' => $caregiver->id,
@@ -240,19 +238,46 @@ class DiditIdentityVerificationTest extends TestCase
             'user_id' => $caregiver->id,
             'didit_session_id' => 'sess_old_kyc',
             'status' => 'kyc_expired',
+            'approved_at' => now()->subYear(),
         ]);
 
         $this->actingAs($caregiver)->get(route('caregiver.verification.show'))
-            ->assertOk()->assertSee('Verification expired')->assertSee('Renew verification');
-        $this->post(route('caregiver.verification.session'))
-            ->assertRedirect('https://verify.didit.me/session/sess_renewed');
+            ->assertOk()->assertSee('Identity verification does not expire')
+            ->assertDontSee('Renew verification')->assertDontSee('Start new verification');
 
         $profile->refresh();
-        $this->assertSame('sess_renewed', $profile->identity_verification_session_id);
-        $this->assertSame('not_started', $profile->identity_verification_status);
+        $this->assertSame('sess_old_kyc', $profile->identity_verification_session_id);
         $this->assertSame('kyc_expired', $old->fresh()->status);
         $this->assertTrue(app(CaregiverWorkEligibility::class)->allowsNewWork($profile));
         $this->assertNull(app(DiditVerifiedIdentityService::class)->snapshot($profile));
+        Http::assertNothingSent();
+    }
+
+    #[DataProvider('expiryStatuses')]
+    public function test_expiry_does_not_verify_an_unfinished_or_revoked_identity(string $providerStatus, string $storedStatus): void
+    {
+        config()->set('services.didit.webhook_secret', 'webhook-secret');
+        Queue::fake();
+        foreach ([false, true] as $revoked) {
+            $caregiver = User::factory()->create(['role' => 'caregiver']);
+            $profile = CaregiverProfile::create(['user_id' => $caregiver->id, 'status' => 'draft']);
+            $verification = $profile->identityVerifications()->create([
+                'user_id' => $caregiver->id, 'didit_session_id' => 'expiry-'.$profile->id,
+                'status' => $revoked ? 'declined' : 'not_started',
+                'approved_at' => $revoked ? now()->subDays(2) : null,
+                'declined_at' => $revoked ? now()->subDay() : null,
+                'provider_confirmed_at' => now(),
+                'provider_decision_payload' => ['status' => 'Approved', 'decision' => [
+                    'id_verification' => ['status' => 'Approved', 'first_name' => 'Jane', 'last_name' => 'Doe'],
+                ]],
+            ]);
+            $payload = ['session_id' => $verification->didit_session_id, 'status' => $providerStatus];
+            $signature = hash_hmac('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES), 'webhook-secret');
+            $this->postJson(route('webhooks.didit.identity'), $payload, ['X-Signature-V2' => $signature])->assertOk();
+            $this->assertSame($storedStatus, $profile->fresh()->identity_verification_status);
+            $this->assertNull(app(DiditVerifiedIdentityService::class)->snapshot($profile->fresh()));
+            $this->assertFalse(app(CaregiverWorkEligibility::class)->allowsNewWork($profile->fresh()));
+        }
     }
 
     public function test_didit_webhook_rejects_invalid_signature(): void

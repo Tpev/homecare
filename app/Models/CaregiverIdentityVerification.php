@@ -79,6 +79,23 @@ class CaregiverIdentityVerification extends Model
         };
     }
 
+    public function hasUnrevokedApproval(): bool
+    {
+        return $this->approved_at
+            && (! $this->declined_at || $this->approved_at->gt($this->declined_at));
+    }
+
+    /** Provider session expiry does not expire a completed LoLo identity check. */
+    public function identityStatus(): string
+    {
+        if (in_array($this->status, [self::STATUS_EXPIRED, self::STATUS_KYC_EXPIRED], true)
+            && $this->hasUnrevokedApproval()) {
+            return self::STATUS_APPROVED;
+        }
+
+        return $this->status;
+    }
+
     public function caregiverProfile(): BelongsTo
     {
         return $this->belongsTo(CaregiverProfile::class);

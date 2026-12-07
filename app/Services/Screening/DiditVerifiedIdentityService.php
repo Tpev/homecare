@@ -45,9 +45,11 @@ class DiditVerifiedIdentityService
 
     private function snapshotFromVerification(?CaregiverIdentityVerification $verification): ?array
     {
-        if (! $verification || $verification->status !== 'approved' || ! $this->isRealSession($verification)) {
+        if (! $verification || $verification->identityStatus() !== 'approved' || ! $this->isRealSession($verification)) {
             return null;
         }
+        $acceptedStatuses = $verification->hasUnrevokedApproval()
+            ? ['approved', 'expired', 'kyc expired'] : ['approved'];
         $payload = $verification->provider_decision_payload;
         if (! $verification->provider_confirmed_at || ! is_array($payload)) {
             // Legacy webhooks were persisted only after signature validation. Admin overrides
@@ -55,7 +57,7 @@ class DiditVerifiedIdentityService
             $webhook = (array) $verification->webhook_payload;
             if (! $verification->last_webhook_at
                 || ($webhook['session_id'] ?? null) !== $verification->didit_session_id
-                || strtolower((string) ($webhook['status'] ?? '')) !== 'approved'
+                || ! in_array(strtolower((string) ($webhook['status'] ?? '')), $acceptedStatuses, true)
                 || isset($webhook['source'])) {
                 return null;
             }
@@ -63,10 +65,13 @@ class DiditVerifiedIdentityService
         }
         if (! is_array($payload) || isset($payload['source'])
             || ($payload['provider'] ?? '') === 'didit_bypass'
-            || strtolower((string) ($payload['status'] ?? 'Approved')) !== 'approved') {
+            || ! in_array(strtolower((string) ($payload['status'] ?? 'Approved')), $acceptedStatuses, true)) {
             return null;
         }
         $decision = $payload['decision'] ?? $payload;
+        if (! is_array($decision) || isset($decision['source']) || ($decision['provider'] ?? '') === 'didit_bypass') {
+            return null;
+        }
         $documents = $decision['id_verifications'] ?? $decision['id_verification'] ?? [];
         if (isset($documents['status'])) {
             $documents = [$documents];
@@ -135,11 +140,13 @@ class DiditVerifiedIdentityService
                 return;
             }
             $freshVerification->update(['status' => $status, 'provider_decision_payload' => $response,
-                'provider_confirmed_at' => now(), 'approved_at' => $status === 'approved' ? ($freshVerification->approved_at ?: now()) : $freshVerification->approved_at]);
+                'provider_confirmed_at' => now(),
+                'approved_at' => $status === 'approved' && ! $freshVerification->hasUnrevokedApproval() ? now() : $freshVerification->approved_at,
+                'declined_at' => $status === 'declined' ? now() : $freshVerification->declined_at]);
             if ((! $freshProfile->identity_verification_session_id
                 || $freshProfile->identity_verification_session_id === $verification->didit_session_id)
                 && ! $freshProfile->identityVerifications()->where('id', '>', $verification->id)->exists()) {
-                $freshProfile->forceFill(['identity_verification_status' => $status,
+                $freshProfile->forceFill(['identity_verification_status' => $freshVerification->identityStatus(),
                     'identity_verification_session_id' => $verification->didit_session_id,
                     'identity_verification_checked_at' => now(),
                     'identity_verified_at' => $status === 'approved' ? ($freshProfile->identity_verified_at ?: now()) : $freshProfile->identity_verified_at])->save();
