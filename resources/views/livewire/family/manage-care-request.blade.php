@@ -1,5 +1,7 @@
 <div
-    x-data="{ confirmingPayment: false, decisionTrigger: null, inviteTrigger: null }"
+    x-data="{ confirmingPayment: false, decisionTrigger: null, inviteTrigger: null, smsInviteTrigger: null }"
+    x-on:open-caregiver-sms-invite.window="smsInviteTrigger = document.activeElement"
+    x-on:caregiver-sms-invite-closed.window="$nextTick(() => smsInviteTrigger?.isConnected && smsInviteTrigger.focus())"
     x-on:click.capture="if ($event.target.closest('[data-invite-trigger]')) inviteTrigger = $event.target.closest('[data-invite-trigger]')"
     x-on:care-decision-opened.window="decisionTrigger = document.activeElement; $nextTick(() => { $refs.decisionReview?.focus(); $refs.decisionReview?.scrollIntoView({ block: 'start' }); })"
     x-on:care-decision-closed.window="$nextTick(() => decisionTrigger?.isConnected && decisionTrigger.focus())"
@@ -1301,6 +1303,10 @@
 
     @if ($showCaregiverInvitePanel)
         @include('livewire.family.partials.caregiver-invite-panel')
+    @endif
+
+    @if($staffWorkspace)
+        <livewire:customer-care.invite-sms :care-request-id="$requestItem->id" :key="'sms-invite-'.$requestItem->id" />
     @endif
 
     @if ($booking && $mobilePrimaryAction && ! $reviewingCompletion && ! $reviewingApplicationId && in_array($activeTab, ['home', 'shift'], true))

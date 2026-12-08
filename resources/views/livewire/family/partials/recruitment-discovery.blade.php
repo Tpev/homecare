@@ -29,6 +29,9 @@
                         <a href="{{ $inviteCard['profile_url'] }}" wire:navigate class="hc-secondary-button">View profile</a>
                         @if ($inviteCard['reply_url'])<a href="{{ $inviteCard['reply_url'] }}" wire:navigate class="hc-primary-button">View reply</a>
                         @elseif ($inviteCard['can_reinvite'] && ! $requestDatePassed)<button type="button" data-invite-trigger wire:click="beginCaregiverInvitation({{ $inviteCard['user_id'] }}, true)" class="hc-primary-button">Invite again</button>@endif
+                        @if($staffWorkspace && ! $requestDatePassed && $requestItem->status === 'open' && ! $inviteCard['reply_url'])
+                            <button type="button" data-sms-invite-trigger x-on:click="$dispatch('open-caregiver-sms-invite', { caregiverId: {{ $inviteCard['user_id'] }} })" class="hc-secondary-button" aria-label="Invite SMS for {{ $inviteCard['name'] }}">Invite SMS</button>
+                        @endif
                     @endif
                         @if (app(\App\Services\Messaging\CareRequestChatService::class)->closedReason($requestItem, (int) $invitation->caregiver_user_id) === null || $requestItem->conversations()->where('caregiver_user_id', $invitation->caregiver_user_id)->exists())
                             @if($staffWorkspace)<button type="button" wire:click="messageCaregiver({{ $invitation->caregiver_user_id }})" class="hc-secondary-button">Message caregiver</button>@else<x-care-request-chat-button :care-request-id="$requestItem->id" :caregiver-id="$invitation->caregiver_user_id" label="Message caregiver" />@endif

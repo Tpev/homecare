@@ -48,6 +48,26 @@ class LeadSmsService
         return $this->sendToRecipient($recipient, $actor, $body, $requestKey, true);
     }
 
+    /** CS outreach has its own authorization; shift conflicts remain informational. */
+    public function sendForCareRequestInvitation(User $actor, int $requestId, int $caregiverId, string $body, string $requestKey, string $previewFingerprint): SmsMessage
+    {
+        $service = app(\App\Services\CustomerCare\CareRequestSmsInvitation::class);
+        $preview = $service->preview($actor, $requestId, $caregiverId);
+        if (! hash_equals($preview['fingerprint'], $previewFingerprint)) {
+            throw ValidationException::withMessages(['smsBody' => 'The request, caregiver phone or pay has changed. Refresh the preview and review it before sending.']);
+        }
+        $message = $this->sendRecorded(User::findOrFail($caregiverId), 'caregiver_user_id', $actor->fresh(), trim($body),
+            $preview['phone'], TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from')), $requestKey, []);
+
+        if (! DB::table('customer_care_actions')->where('care_request_id', $requestId)->where('action', 'caregiver_sms_invitation')
+            ->where('metadata->sms_message_id', $message->id)->exists()) {
+            app(\App\Services\CustomerCare\ManagedCareService::class)->audit($actor, $service->request($actor, $requestId), 'caregiver_sms_invitation',
+                metadata: ['caregiver_user_id' => $caregiverId, 'sms_message_id' => $message->id]);
+        }
+
+        return $message;
+    }
+
     private function sendToRecipient(Lead|User $recipient, User $actor, string $body, string $requestKey, bool $rosterAuthorized = false, array $uploads = []): SmsMessage
     {
         $actor = $actor->fresh();

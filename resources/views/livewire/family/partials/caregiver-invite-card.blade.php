@@ -37,6 +37,9 @@
             @elseif($caregiver['reply_url'])
                 <a href="{{ $staffWorkspace ? route('customer-care.show', ['careRequest' => $requestItem->id, 'tab' => 'applicants']) : $caregiver['reply_url'] }}" wire:navigate class="hc-primary-button">View reply</a>
             @endif
+            @if($staffWorkspace && $inviteAllowedHere && ! $caregiver['reply_url'])
+                <button type="button" data-sms-invite-trigger x-on:click="$dispatch('open-caregiver-sms-invite', { caregiverId: {{ $caregiver['user_id'] }} })" class="hc-secondary-button" aria-label="Invite SMS for {{ $caregiver['name'] }}">Invite SMS</button>
+            @endif
         </div>
     </div>
     <div class="hc-candidate-detail">
