@@ -100,6 +100,9 @@
     <livewire:admin.ai-support.user-pilot-card :user="$user" :key="'ai-support-pilot-user-'.$user->id" />
 
     @if($caregiverProfile)
+        @if($user->role === 'caregiver' && auth()->user()?->isAdministrator())
+            <livewire:admin.caregiver-gender-editor :caregiver-user-id="$user->id" :key="'caregiver-gender-'.$user->id" />
+        @endif
         <x-card>
             <x-slot:header>
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

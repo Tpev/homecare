@@ -152,11 +152,12 @@ class CaregiverRegressionTest extends TestCase
         $skill = Skill::query()->create(['name' => 'Companionship']);
         $language = Language::query()->create(['name' => 'English']);
         $user = User::factory()->create(['role' => 'caregiver', 'city' => 'Raleigh', 'state' => 'NC']);
-        CaregiverProfile::query()->create(['user_id' => $user->id, 'status' => 'draft']);
+        $profile = CaregiverProfile::query()->create(['user_id' => $user->id, 'status' => 'draft']);
 
         Livewire::actingAs($user)
             ->test(OnboardingWizard::class)
             ->set('step', 4)
+            ->set('bio', 'This draft must not be persisted while availability is invalid.')
             ->set('selectedSkills', [$skill->id])
             ->set('selectedLanguages', [$language->id])
             ->set('availability.1', [
@@ -164,7 +165,12 @@ class CaregiverRegressionTest extends TestCase
                 ['start' => '11:00', 'end' => '13:00'],
             ])
             ->call('nextStep')
-            ->assertHasErrors(['availability.1']);
+            ->assertHasErrors(['availability.1'])
+            ->assertSet('step', 4);
+
+        $this->assertSame(0, $profile->availabilities()->count());
+        $this->assertNull($profile->fresh()->bio);
+        $this->assertSame('draft', $profile->fresh()->status);
     }
 
     public function test_onboarding_rejects_underage_caregiver_date_of_birth(): void
@@ -453,8 +459,8 @@ class CaregiverRegressionTest extends TestCase
         $response = $this->actingAs($viewer)->get('/caregivers/search');
 
         $response->assertOk();
-        $response->assertSee('Active Caregiver');
-        $response->assertDontSee('Draft Caregiver');
+        $response->assertSee('Active C.');
+        $response->assertDontSee('Draft C.');
     }
 
     public function test_search_page_shows_trust_badges_for_verified_top_caregiver(): void
@@ -487,7 +493,7 @@ class CaregiverRegressionTest extends TestCase
         $response = $this->actingAs($viewer)->get('/caregivers/search');
 
         $response->assertOk();
-        $response->assertSee('Trusted Caregiver');
+        $response->assertSee('Trusted C.');
         $response->assertSee('Identity verified');
         $response->assertSee('Background check');
         $response->assertSee('Top Caregiver');
@@ -564,12 +570,12 @@ class CaregiverRegressionTest extends TestCase
 
         Livewire::actingAs($viewer)
             ->test(BrowseCaregivers::class)
-            ->assertSee('Raleigh Match')
-            ->assertSee('Durham Helper')
+            ->assertSee('Raleigh M.')
+            ->assertSee('Durham H.')
             ->set('search', 'Raleigh')
             ->call('applyFilters')
-            ->assertSee('Raleigh Match')
-            ->assertDontSee('Durham Helper');
+            ->assertSee('Raleigh M.')
+            ->assertDontSee('Durham H.');
     }
 
     public function test_top_caregiver_badge_does_not_grant_identity_or_screening_verification(): void

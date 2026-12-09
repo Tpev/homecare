@@ -11,7 +11,7 @@ class CaregiverSeo
     public static function profile(CaregiverProfile $profile): array
     {
         $profile->loadMissing(['user', 'skills', 'languages', 'availabilities']);
-        $name = self::plainText($profile->user?->name);
+        $name = CaregiverPublicIdentity::displayName($profile->user?->name);
         $city = self::plainText($profile->user?->city);
         $state = self::plainText($profile->user?->state);
         $location = implode(', ', array_filter([$city, $state]));
@@ -22,7 +22,7 @@ class CaregiverSeo
         $indexable = ! CaregiverPrelaunch::enabled()
             && $profile->status === 'active'
             && ! in_array($profile->slug, config('marketplace.caregiver_discovery_excluded_slugs', []), true)
-            && $name !== '' && $city !== '' && $state !== ''
+            && self::plainText($profile->user?->name) !== '' && $city !== '' && $state !== ''
             && mb_strlen($bio) >= 100
             && filled($profile->platform_hourly_rate)
             && filled($profile->years_experience)

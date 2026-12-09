@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Marketplace\CaregiverCertificationFilter;
 use App\Services\Matching\CaregiverSuggestionService;
 use App\Support\CaregiverCertificationCriteria;
+use App\Support\CaregiverPublicIdentity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -168,22 +169,22 @@ class CaregiverCertificationDiscoveryTest extends TestCase
             ->test(BrowseCaregivers::class)
             ->assertSet('certificationTypes', ['cpr'])
             ->assertSet('certificationVerification', 'verified_only')
-            ->assertSee($verified->name)
-            ->assertDontSee($reported->name)
-            ->assertDontSee($other->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($verified->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($reported->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($other->name))
             ->assertSee('CPR')
             ->assertSee('LoLo verified')
             ->assertDontSee('do-not-render.pdf')
             ->call('includeReportedCertifications')
-            ->assertSee($reported->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($reported->name))
             ->assertSee('Reported by caregiver')
             ->call('setPage', 2)
             ->set('certificationTypes', [])
             ->assertSet('paginators.page', 1)
             ->set('search', 'Trauma-informed')
             ->call('applyFilters')
-            ->assertSee($custom->name)
-            ->assertDontSee($other->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($custom->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($other->name))
             ->call('clearFilters')
             ->assertSet('certificationTypes', [])
             ->assertSet('certificationVerification', 'any_current');
@@ -208,10 +209,10 @@ class CaregiverCertificationDiscoveryTest extends TestCase
             ->actingAs($viewer)
             ->test(BrowseCaregivers::class)
             ->assertSet('certificationTypes', ['other'])
-            ->assertSee($custom->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($custom->name))
             ->assertSee('Trauma-informed companion training')
-            ->assertDontSee($withoutOther->name)
-            ->assertDontSee($inactive->name);
+            ->assertDontSee(CaregiverPublicIdentity::displayName($withoutOther->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($inactive->name));
     }
 
     public function test_verified_only_empty_state_can_explicitly_include_reported_credentials(): void
@@ -226,12 +227,12 @@ class CaregiverCertificationDiscoveryTest extends TestCase
         ])
             ->actingAs($viewer)
             ->test(BrowseCaregivers::class)
-            ->assertDontSee($reported->name)
+            ->assertDontSee(CaregiverPublicIdentity::displayName($reported->name))
             ->assertSee('No caregivers match CPR with LoLo verification right now.')
             ->assertSee('Include credentials reported by caregivers')
             ->call('includeReportedCertifications')
             ->assertSet('certificationVerification', 'any_current')
-            ->assertSee($reported->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($reported->name))
             ->assertSee('Reported by caregiver');
     }
 

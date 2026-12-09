@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\Marketplace\CaregiverCertificationPresenter;
 use App\Services\Screening\CaregiverWorkEligibility;
 use App\Support\CaregiverCertificationCriteria;
+use App\Support\CaregiverDemographics;
 use App\Support\MarketplacePricing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -36,6 +37,8 @@ class CaregiverProfile extends Model
         'pricing_tier',
         'platform_hourly_rate',
         'years_experience',
+        'gender',
+        'demographics_schema_version',
         'care_background_schema_version',
         'care_experience_notes',
         'care_experience_answered_at',
@@ -86,6 +89,7 @@ class CaregiverProfile extends Model
             'hourly_rate' => 'decimal:2',
             'platform_hourly_rate' => 'decimal:2',
             'care_background_schema_version' => 'integer',
+            'demographics_schema_version' => 'integer',
             'care_experience_answered_at' => 'datetime',
             'certifications_answered_at' => 'datetime',
             'is_accepting_new_clients' => 'boolean',
@@ -160,6 +164,26 @@ class CaregiverProfile extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function genderLabel(): ?string
+    {
+        return CaregiverDemographics::genderOptions()[$this->gender] ?? null;
+    }
+
+    public function age(): ?int
+    {
+        return CaregiverDemographics::age(($this->user?->getAttributes() ?? [])['date_of_birth'] ?? null);
+    }
+
+    public function requiresDemographics(): bool
+    {
+        return (int) $this->demographics_schema_version >= CaregiverDemographics::SCHEMA_VERSION;
+    }
+
+    public function demographicsAreAnswered(): bool
+    {
+        return $this->genderLabel() !== null && $this->age() !== null;
     }
 
     public function skills(): BelongsToMany

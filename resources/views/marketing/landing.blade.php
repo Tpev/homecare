@@ -48,10 +48,9 @@
     @php
         $homepageFaqs = config('marketing.homepage_faqs', []);
         $heroCaregiver = $featuredCaregivers->first();
-        $heroCaregiverName = $heroCaregiver?->user?->name ?? 'Caregiver profiles';
+        $heroCaregiverName = $heroCaregiver ? \App\Support\CaregiverPublicIdentity::displayName($heroCaregiver->user?->name) : 'Caregiver profiles';
         $heroCaregiverRate = $heroCaregiver ? '$'.number_format($heroCaregiver->resolvePlatformHourlyRate(), 0).'/hr' : 'From $30/hr';
-        $heroNameParts = preg_split('/\s+/', trim($heroCaregiverName));
-        $heroInitials = collect($heroNameParts)->filter()->map(fn ($part) => strtoupper(substr($part, 0, 1)))->take(2)->implode('') ?: 'LC';
+        $heroInitials = $heroCaregiver ? \App\Support\CaregiverPublicIdentity::initials($heroCaregiver->user?->name) : 'LC';
     @endphp
 
     <style>
@@ -644,8 +643,8 @@
                         $photoVariantSrcset = collect($photoVariantUrls)
                             ->map(fn (string $url, int $width) => $url.' '.$width.'w')
                             ->implode(', ');
-                        $nameParts = preg_split('/\s+/', trim((string) $caregiver->user->name));
-                        $initials = collect($nameParts)->filter()->map(fn ($part) => strtoupper(substr($part, 0, 1)))->take(2)->implode('') ?: 'LC';
+                        $publicName = \App\Support\CaregiverPublicIdentity::displayName($caregiver->user?->name);
+                        $initials = \App\Support\CaregiverPublicIdentity::initials($caregiver->user?->name);
                         $skills = $caregiver->skills->take(3)->pluck('name')->implode(', ');
                         $hasReviews = (float) $caregiver->average_rating > 0 && (int) $caregiver->reviews_count > 0;
                         $tone = ['peach', 'sage', 'gold'][$loop->index % 3];
@@ -663,7 +662,7 @@
                                     @endif
                                     <img
                                         src="{{ $photoUrl }}"
-                                        alt="{{ $caregiver->user->name }}"
+                                        alt="{{ $publicName }}"
                                         width="768"
                                         height="480"
                                         loading="lazy"
@@ -676,7 +675,7 @@
                             <b>{{ $caregiver->hasTopCaregiverBadge() ? 'Top caregiver' : 'Available' }}</b>
                         </div>
                         <div class="card-body">
-                            <div class="name-line"><h3>{{ $caregiver->user->name }}</h3><strong>${{ number_format($caregiver->resolvePlatformHourlyRate(), 0) }}/hr</strong></div>
+                            <div class="name-line"><h3>{{ $publicName }}</h3><strong>${{ number_format($caregiver->resolvePlatformHourlyRate(), 0) }}/hr</strong></div>
                             <p class="verified">
                                 @if ($caregiver->hasIdentityVerifiedBadge())
                                     ● Identity verified
@@ -764,10 +763,10 @@
                     <b>Family of 3</b>
                 </div>
                 <div class="timeline">
-                    <article><i>9:00</i><div><strong>{{ $heroCaregiver?->user?->name ?? 'Caregiver' }} arrived</strong><small>Companionship · Today</small></div><span>✓</span></article>
+                    <article><i>9:00</i><div><strong>{{ $heroCaregiver ? $heroCaregiverName : 'Caregiver' }} arrived</strong><small>Companionship · Today</small></div><span>✓</span></article>
                     <article><i>11:04</i><div><strong>Visit completed</strong><small>Summary is ready to review</small></div><span>✓</span></article>
                 </div>
-                <div class="note">“We took a short walk, made lunch, and set out tomorrow’s appointment notes.”<small>— {{ $heroCaregiver?->user?->name ?? 'Caregiver' }}</small></div>
+                <div class="note">“We took a short walk, made lunch, and set out tomorrow’s appointment notes.”<small>— {{ $heroCaregiver ? $heroCaregiverName : 'Caregiver' }}</small></div>
             </div>
         </section>
 

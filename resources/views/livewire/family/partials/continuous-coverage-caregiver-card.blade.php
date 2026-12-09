@@ -1,5 +1,7 @@
 @php
     $person = $caregiver->user;
+    $displayName = ($staffWorkspace ?? false) ? $person?->name : \App\Support\CaregiverPublicIdentity::displayName($person?->name);
+    $personalDetails = \App\Support\CaregiverPublicIdentity::demographics($caregiver);
     $member = $rosterByCaregiver->get($caregiver->user_id);
     $photoUrl = $caregiver->profile_photo_path
         ? \Illuminate\Support\Facades\Storage::disk('public')->url($caregiver->profile_photo_path)
@@ -62,7 +64,8 @@
         @endif
 
         <div class="min-w-0 flex-1">
-            <h4 class="break-words font-display text-lg font-semibold leading-6 text-[#17313F]">{{ $person?->name }}</h4>
+            <h4 class="break-words font-display text-lg font-semibold leading-6 text-[#17313F]">{{ $displayName }}</h4>
+            @if($personalDetails !== '')<p class="mt-1 text-sm text-[#607080]">{{ $personalDetails }}</p>@endif
             <p class="mt-0.5 text-sm text-[#607080]">
                 {{ collect([$person?->city, $person?->state])->filter()->implode(', ') ?: 'Location not listed' }}
             </p>

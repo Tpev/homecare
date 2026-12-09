@@ -998,6 +998,7 @@ class ContinuousCoverageShow extends Component
                 'caregiver_profiles.id', 'caregiver_profiles.user_id', 'caregiver_profiles.slug',
                 'caregiver_profiles.profile_photo_path', 'caregiver_profiles.status', 'caregiver_profiles.bio',
                 'caregiver_profiles.years_experience', 'caregiver_profiles.service_area_zip',
+                'caregiver_profiles.gender',
                 'caregiver_profiles.is_accepting_new_clients', 'caregiver_profiles.identity_verified_at',
                 'caregiver_profiles.identity_verification_status', 'caregiver_profiles.background_check_verified_at',
                 'caregiver_profiles.top_caregiver', 'caregiver_profiles.average_rating',
@@ -1005,7 +1006,7 @@ class ContinuousCoverageShow extends Component
                 'caregiver_profiles.completed_bookings_count',
             ])
             ->with([
-                'user:id,name,role,city,state',
+                'user:id,name,role,city,state,date_of_birth',
                 'skills:id,name',
                 'careExperiences:id,label,sort_order,active',
                 'publicSearchCertifications',

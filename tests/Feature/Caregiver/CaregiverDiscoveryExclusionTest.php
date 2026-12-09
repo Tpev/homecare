@@ -38,9 +38,9 @@ class CaregiverDiscoveryExclusionTest extends TestCase
         $this->get(route('landing'))
             ->assertOk()
             ->assertViewHas('featuredCaregivers', fn (Collection $profiles): bool => $profiles->count() === 3)
-            ->assertSeeText('Visible Caregiver 1')
-            ->assertSeeText('Visible Caregiver 2')
-            ->assertSeeText('Visible Caregiver 3')
+            ->assertSeeText('Visible 1.')
+            ->assertSeeText('Visible 2.')
+            ->assertSeeText('Visible 3.')
             ->assertDontSee('Charles Petrini-Poli')
             ->assertDontSee('charles-petrini-poli-17');
     }
@@ -90,7 +90,7 @@ class CaregiverDiscoveryExclusionTest extends TestCase
 
         $this->get(route('caregivers.show', ['slug' => $excluded->slug]))
             ->assertOk()
-            ->assertSeeText('Charles Petrini-Poli');
+            ->assertSeeText('Charles P.');
         $this->assertSame('active', $excluded->fresh()->status);
 
         config(['marketplace.caregiver_discovery_excluded_slugs' => []]);
@@ -128,7 +128,7 @@ class CaregiverDiscoveryExclusionTest extends TestCase
 
         Livewire::test(BrowseCaregivers::class)->assertOk()
             ->assertViewHas('caregivers', fn (LengthAwarePaginator $result): bool => $result->total() === 1)
-            ->assertSee('Existing URL owner');
+            ->assertSee('Existing O.');
         $this->assertNull($profiles->first()->fresh()->slug);
 
         $migration = require database_path('migrations/2026_10_30_190000_backfill_missing_caregiver_profile_slugs.php');

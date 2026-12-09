@@ -75,6 +75,23 @@
 
     <section class="rounded-2xl border border-[#E4DDD3] bg-white p-4 shadow-sm sm:p-5">
         <div class="space-y-5">
+            <section id="personal-details" class="scroll-mt-24 rounded-xl border border-[#E4DDD3] bg-[#F7F2EA] p-4" aria-labelledby="personal-details-heading">
+                <h2 id="personal-details-heading" class="text-sm font-semibold text-[#17313F]">Personal details</h2>
+                <p class="mt-1 text-xs leading-5 text-[#607080]">Your age and gender appear on your caregiver profile. Your date of birth stays private. Choose “Prefer not to say” to keep gender off your public profile.</p>
+                <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                        <x-native-select-field
+                            label="Gender"
+                            id="profile-gender"
+                            wire:model="gender"
+                            :options="collect(['' => 'Not provided'] + \App\Support\CaregiverDemographics::genderOptions())->map(fn($label, $value) => ['label' => $label, 'value' => $value])->values()->all()"
+                        />
+                        <x-input-error :messages="$errors->get('gender')" class="mt-1" />
+                    </div>
+                    <x-input type="date" label="Date of birth" wire:model="date_of_birth" max="{{ now()->subYears(18)->toDateString() }}" />
+                </div>
+            </section>
+
             <div>
                 <p class="text-xs uppercase tracking-[0.12em] text-[#7B8794]">Profile photo</p>
                 <div class="mt-2">

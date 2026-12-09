@@ -10,9 +10,13 @@ use App\Models\Language;
 use App\Models\Skill;
 use App\Services\Caregiver\CaregiverBackgroundService;
 use App\Services\Images\CaregiverProfilePhotoProcessor;
+use App\Support\CaregiverDemographics;
 use App\Support\MarketplacePricing;
+use App\Support\StaffAccess;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\WithFileUploads;
 use Throwable;
@@ -33,6 +37,16 @@ class ProfileEditor extends Component
 
     public ?int $years_experience = null;
 
+    public string $gender = '';
+
+    public string $date_of_birth = '';
+
+    #[Locked]
+    public string $originalGender = '';
+
+    #[Locked]
+    public string $originalDateOfBirth = '';
+
     public string $city = '';
 
     public string $state = '';
@@ -52,6 +66,12 @@ class ProfileEditor extends Component
     public array $languageOptions = [];
 
     public array $pricingTiers = [];
+
+    public function boot(): void
+    {
+        $user = auth()->user()?->fresh();
+        abort_unless($user?->role === 'caregiver' && StaffAccess::allowsUser($user), 403);
+    }
 
     public function mount(): void
     {
@@ -75,10 +95,12 @@ class ProfileEditor extends Component
         $this->is_accepting_new_clients = (bool) $this->profile->is_accepting_new_clients;
         $this->selectedSkills = $this->profile->skills()->pluck('skills.id')->all();
         $this->selectedLanguages = $this->profile->languages()->pluck('languages.id')->all();
+        $this->loadDemographics();
     }
 
     public function save(): void
     {
+        $this->authorizeProfile();
         $saveBackground = $this->profile->requiresCareBackground()
             || $this->profile->careBackgroundIsAnswered()
             || $this->caregiverBackgroundWasStarted();
@@ -88,6 +110,11 @@ class ProfileEditor extends Component
             'profile_photo' => $this->profilePhotoRules(),
             'bio' => ['required', 'string', 'min:40', 'max:2000'],
             'years_experience' => ['required', 'integer', 'min:0', 'max:60'],
+            'gender' => [Rule::requiredIf($this->profile->requiresDemographics()), 'nullable', Rule::in(array_keys(CaregiverDemographics::genderOptions()))],
+            'date_of_birth' => ! $this->profile->requiresDemographics() && $this->date_of_birth === $this->originalDateOfBirth
+                ? ['nullable']
+                : [Rule::requiredIf($this->profile->requiresDemographics()), 'nullable', 'date',
+                    'after:'.now()->subYears(121)->toDateString(), 'before_or_equal:'.now()->subYears(18)->toDateString()],
             'city' => ['required', 'string', 'max:120'],
             'state' => ['required', 'string', 'size:2'],
             'service_area_zip' => ['required', 'string', 'max:15'],
@@ -131,15 +158,25 @@ class ProfileEditor extends Component
                 &$backgroundChanged,
             ) {
                 $user = auth()->user();
+                $this->profile = CaregiverProfile::query()->where('user_id', $user->id)
+                    ->lockForUpdate()->findOrFail($this->profile->id);
 
                 if ($newProfilePhotoPath) {
                     $this->profile_photo_path = $newProfilePhotoPath;
                 }
 
-                $user->forceFill([
+                $userDetails = [
                     'city' => $this->city,
                     'state' => strtoupper($this->state),
-                ])->save();
+                ];
+                if ($this->date_of_birth !== $this->originalDateOfBirth) {
+                    $userDetails['date_of_birth'] = $this->date_of_birth ?: null;
+                }
+                $user->forceFill($userDetails)->save();
+
+                if ($this->gender !== $this->originalGender) {
+                    $this->profile->gender = $this->gender ?: null;
+                }
 
                 $this->profile->update([
                     'profile_photo_path' => $this->profile_photo_path,
@@ -216,10 +253,12 @@ class ProfileEditor extends Component
         }
 
         session()->flash('status', 'Profile updated successfully.');
+        $this->loadDemographics();
     }
 
     public function updatedProfilePhoto(): void
     {
+        $this->authorizeProfile();
         $this->resetErrorBag('profile_photo');
         $this->validateOnly('profile_photo', ['profile_photo' => $this->profilePhotoRules()], $this->validationMessages());
     }
@@ -227,6 +266,25 @@ class ProfileEditor extends Component
     private function profilePhotoRules(): array
     {
         return app(CaregiverProfilePhotoProcessor::class)->validationRules();
+    }
+
+    private function authorizeProfile(): void
+    {
+        $user = auth()->user()?->fresh();
+        abort_unless($user?->role === 'caregiver' && StaffAccess::allowsUser($user), 403);
+        $this->profile = CaregiverProfile::query()->where('user_id', $user->id)->findOrFail($this->profile->id);
+    }
+
+    private function loadDemographics(): void
+    {
+        $this->profile->refresh()->load('user');
+        $this->gender = (string) $this->profile->gender;
+        $this->originalGender = $this->gender;
+        $birthDate = $this->profile->user->getRawOriginal('date_of_birth');
+        // Avoid native date-input validation blocking unrelated edits for legacy values.
+        $this->date_of_birth = CaregiverDemographics::age($birthDate) === null
+            ? '' : CaregiverDemographics::birthDate($birthDate)->format('Y-m-d');
+        $this->originalDateOfBirth = $this->date_of_birth;
     }
 
     private function validationMessages(): array

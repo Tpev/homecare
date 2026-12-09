@@ -56,7 +56,8 @@ class CaregiverOnboardingState
             && ! is_null($profile->service_radius_miles)
             && $profile->languages()->exists()
             && $profile->availabilities()->exists()
-            && filled($user->date_of_birth)
+            && filled($user->getRawOriginal('date_of_birth'))
+            && (! $profile->requiresDemographics() || $profile->genderLabel() !== null)
             && filled($user->city)
             && filled($user->state);
 

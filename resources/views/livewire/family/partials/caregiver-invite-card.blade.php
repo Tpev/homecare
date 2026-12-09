@@ -1,13 +1,15 @@
 @php
     $photoUrl = ! empty($caregiver['profile_photo_path']) ? \Illuminate\Support\Facades\Storage::disk('public')->url($caregiver['profile_photo_path']) : null;
     $inviteAllowedHere = $requestItem->status === \App\Models\CareRequest::STATUS_OPEN && ! $requestDatePassed;
+    $displayName = $staffWorkspace ? $caregiver['name'] : \App\Support\CaregiverPublicIdentity::displayName($caregiver['name']);
 @endphp
 <article class="hc-candidate hc-discovery-candidate" data-testid="discovery-row" wire:key="invite-caregiver-card-{{ $caregiver['user_id'] }}-{{ $caregiver['relationship_state'] }}">
     <div class="hc-candidate-avatar" aria-hidden="true">
         @if($photoUrl)<img src="{{ $photoUrl }}" alt="" loading="lazy">@else{{ $caregiver['initials'] }}@endif
     </div>
     <div class="hc-candidate-identity">
-        <h3 class="hc-candidate-name"><a href="{{ $caregiver['profile_url'] }}" wire:navigate>{{ $caregiver['name'] }}</a></h3>
+        <h3 class="hc-candidate-name"><a href="{{ $caregiver['profile_url'] }}" wire:navigate>{{ $displayName }}</a></h3>
+        @if(! empty($caregiver['personal_details']))<p class="hc-candidate-meta">{{ $caregiver['personal_details'] }}</p>@endif
         <p class="hc-candidate-meta">{{ collect([$caregiver['city'], $caregiver['state']])->filter()->implode(', ') ?: 'Location not listed' }}</p>
         @if ($staffWorkspace && isset($caregiver['distance_miles']))
             <p class="hc-candidate-meta">{{ $caregiver['distance_miles'] < 1 ? 'Less than 1 mile' : 'About '.number_format($caregiver['distance_miles'], 0).' miles' }} from care location</p>

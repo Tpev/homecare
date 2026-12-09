@@ -6,6 +6,7 @@ use App\Models\CaregiverProfile;
 use App\Models\Language;
 use App\Models\Skill;
 use App\Models\User;
+use App\Support\CaregiverPublicIdentity;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -73,7 +74,7 @@ class PublicSeoTest extends TestCase
             $profile = $this->profile($name);
             $url = route('caregivers.show', ['slug' => $profile->slug]);
             $dom = $this->dom($this->get($url.'?utm_source=profile-share')->assertOk());
-            $title = $name.' — Raleigh, NC caregiver | LoLo Care';
+            $title = CaregiverPublicIdentity::displayName($name).' — Raleigh, NC caregiver | LoLo Care';
             $this->assertSame($title, $dom->evaluate('string(//title)'));
             $this->assertSame(1, $dom->query('//title')->length);
             $this->assertSame($title, $dom->evaluate('string(//meta[@property="og:title"]/@content)'));
@@ -101,7 +102,7 @@ class PublicSeoTest extends TestCase
 
         $profile->user->update(['city' => null, 'state' => null]);
         $dom = $this->dom($this->get($url)->assertOk());
-        $this->assertSame('Jordan Lane — Caregiver profile | LoLo Care', $dom->evaluate('string(//title)'));
+        $this->assertSame('Jordan L. — Caregiver profile | LoLo Care', $dom->evaluate('string(//title)'));
         $this->assertSame('noindex,follow', $dom->evaluate('string(//meta[@name="robots"]/@content)'));
     }
 

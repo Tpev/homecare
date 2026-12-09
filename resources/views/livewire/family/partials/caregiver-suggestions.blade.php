@@ -2,6 +2,7 @@
     <div class="grid grid-cols-1 gap-3 xl:grid-cols-3">
         @foreach ($suggestedCaregivers as $suggestion)
             @php
+                $suggestionName = ($staffWorkspace ?? false) ? $suggestion['name'] : \App\Support\CaregiverPublicIdentity::displayName($suggestion['name']);
                 $suggestionPhotoUrl = !empty($suggestion['profile_photo_path'])
                     ? \Illuminate\Support\Facades\Storage::disk('public')->url($suggestion['profile_photo_path'])
                     : null;
@@ -16,7 +17,7 @@
                         @if ($suggestionPhotoUrl)
                             <img
                                 src="{{ $suggestionPhotoUrl }}"
-                                alt="{{ $suggestion['name'] }}"
+                                alt="{{ $suggestionName }}"
                                 class="h-11 w-11 rounded-full border border-[#DED6CA] object-cover"
                             >
                         @else
@@ -27,7 +28,8 @@
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <p class="font-display font-semibold text-[#17313F]">{{ $suggestion['name'] }}</p>
+                        <p class="font-display font-semibold text-[#17313F]">{{ $suggestionName }}</p>
+                        @if(! empty($suggestion['personal_details']))<p class="text-xs text-[#607080]">{{ $suggestion['personal_details'] }}</p>@endif
                         <p class="text-xs text-[#607080]">{{ $suggestion['proximity'] }} - Match score {{ $suggestion['score'] }}</p>
                         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#607080]">
                             @if ($suggestionAverageRating && $suggestionReviewsCount > 0)

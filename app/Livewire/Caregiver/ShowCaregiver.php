@@ -10,6 +10,7 @@ use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Marketplace\CaregiverInvitationDiscoveryService;
 use App\Services\Marketplace\CareRequestInvitationService;
 use App\Support\CaregiverPrelaunch;
+use App\Support\CaregiverPublicIdentity;
 use App\Support\CaregiverSeo;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -248,6 +249,9 @@ class ShowCaregiver extends Component
         $this->contextRelationship = $request
             ? app(CaregiverInvitationDiscoveryService::class)->caregiver($request, $user, (int) $this->caregiver->user_id)
             : null;
+        if ($this->contextRelationship) {
+            $this->contextRelationship['name'] = CaregiverPublicIdentity::displayName($this->contextRelationship['name'] ?? null);
+        }
     }
 
     private function loadFavoriteState(): void

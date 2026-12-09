@@ -20,6 +20,7 @@ use App\Notifications\MarketplaceEventNotification;
 use App\Services\Marketplace\CaregiverInvitationDiscoveryService;
 use App\Services\Marketplace\CareRequestInvitationResponseService;
 use App\Services\Marketplace\CareRequestInvitationService;
+use App\Support\CaregiverPublicIdentity;
 use App\Support\CaregiverWorkInboxBuilder;
 use App\Support\MarketplaceEvent;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -53,7 +54,7 @@ class CaregiverInvitationExperienceTest extends TestCase
             ->assertSet('activeTab', 'applicants')
             ->assertSee('Invite a caregiver to this request')
             ->set('caregiverSearch', 'Char')
-            ->assertSee('Charles Helpful')
+            ->assertSee('Charles H.')
             ->call('beginCaregiverInvitation', $caregiver->id)
             ->assertSee('Invite Charles?')
             ->set('caregiverInviteMessage', 'Please review this care request for our family.')
@@ -86,14 +87,14 @@ class CaregiverInvitationExperienceTest extends TestCase
         $this->assertCount(0, $discovery->search($request, $family, 'Missing'));
         $this->assertNull($discovery->caregiver($request, $family, $missing->id));
         Livewire::actingAs($family)->test(ManageCareRequest::class, ['careRequest' => $request->id])
-            ->call('openCaregiverInvitePanel')->assertOk()->assertSee($visible->name)->assertDontSee($missing->name);
+            ->call('openCaregiverInvitePanel')->assertOk()->assertSee(CaregiverPublicIdentity::displayName($visible->name))->assertDontSee(CaregiverPublicIdentity::displayName($missing->name));
 
         (require database_path('migrations/2026_10_30_190000_backfill_missing_caregiver_profile_slugs.php'))->up();
         $card = $discovery->search($request, $family, 'Missing')->sole();
         $this->assertSame($missing->id, $card['user_id']);
         $this->get($card['profile_url'])->assertOk();
         Livewire::actingAs($family)->test(ManageCareRequest::class, ['careRequest' => $request->id])
-            ->call('openCaregiverInvitePanel')->assertOk()->assertSee($visible->name)->assertSee($missing->name);
+            ->call('openCaregiverInvitePanel')->assertOk()->assertSee(CaregiverPublicIdentity::displayName($visible->name))->assertSee(CaregiverPublicIdentity::displayName($missing->name));
         $this->assertSame(CareRequest::STATUS_OPEN, $request->fresh()->status);
         $this->assertDatabaseCount('care_requests', 1);
     }
@@ -217,10 +218,10 @@ class CaregiverInvitationExperienceTest extends TestCase
             ->test(ManageCareRequest::class, ['careRequest' => $request->id])
             ->call('openCaregiverInvitePanel')
             ->set('caregiverSearch', 'Morgan')
-            ->assertSee($visible->name)
-            ->assertDontSee($inactive->name)
-            ->assertDontSee($incomplete->name)
-            ->assertDontSee($notCaregiver->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($visible->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($inactive->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($incomplete->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($notCaregiver->name))
             ->assertDontSee('private-morgan@example.test')
             ->assertDontSee('+1 919 555 0199');
 
@@ -260,11 +261,11 @@ class CaregiverInvitationExperienceTest extends TestCase
             ->test(ManageCareRequest::class, ['careRequest' => $request->id])
             ->call('openCaregiverInvitePanel')
             ->assertSee('Caregivers you hired before')
-            ->assertSee($previous->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($previous->name))
             ->assertSee('Saved caregivers')
-            ->assertSee($favorite->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($favorite->name))
             ->assertSee('Recommended for this request')
-            ->assertSee($recommended->name);
+            ->assertSee(CaregiverPublicIdentity::displayName($recommended->name));
     }
 
     public function test_recommendations_prioritize_completed_visits_across_families_and_ignore_saved_schedules(): void
@@ -297,7 +298,7 @@ class CaregiverInvitationExperienceTest extends TestCase
             ->assertDontSee('Why suggested')
             ->assertDontSee('Private other family')
             ->assertDontSee('Private visit history')
-            ->assertDontSee($hidden->name);
+            ->assertDontSee(CaregiverPublicIdentity::displayName($hidden->name));
         $cards = collect($component->viewData('caregiverInitialSections'))->firstWhere('key', 'recommended')['caregivers'];
         $this->assertCount(12, $cards);
         $this->assertSame($experienced->take(7)->pluck('id')->all(), $cards->take(7)->pluck('user_id')->all());
@@ -359,7 +360,7 @@ class CaregiverInvitationExperienceTest extends TestCase
         $this->assertCount(67, $component->viewData('caregiverSearchResults')->pluck('user_id')->unique());
         $component->set('certificationTypes', ['cpr'])->assertSet('caregiverDiscoveryLimit', 12)
             ->assertViewHas('caregiverDiscoveryCount', 1)->assertViewHas('caregiverDiscoveryHasMore', false)
-            ->assertSee($caregivers->first()->name)->assertDontSee($previous->name);
+            ->assertSee(CaregiverPublicIdentity::displayName($caregivers->first()->name))->assertDontSee(CaregiverPublicIdentity::displayName($previous->name));
         $component->call('clearCertificationFilters')->call('clearCaregiverSearch')
             ->assertSet('caregiverDiscoveryLimit', 12)->assertViewHas('caregiverDiscoveryCount', 12);
         $component->call('setCaregiverView', 'saved')->call('loadMoreCaregivers', 12)->assertSet('caregiverDiscoveryLimit', 12);
@@ -378,7 +379,7 @@ class CaregiverInvitationExperienceTest extends TestCase
         $caregiver->caregiverProfile->availabilities()->delete();
 
         Livewire::actingAs($family)->test(ManageCareRequest::class, ['careRequest' => $request->id])
-            ->call('setCaregiverView', 'search')->assertSee($caregiver->name)
+            ->call('setCaregiverView', 'search')->assertSee(CaregiverPublicIdentity::displayName($caregiver->name))
             ->call('beginCaregiverInvitation', $caregiver->id)->assertSet('confirmingCaregiverId', $caregiver->id)
             ->call('sendCaregiverInvitation');
         $invitation = CareRequestInvitation::query()->sole();
@@ -685,15 +686,15 @@ class CaregiverInvitationExperienceTest extends TestCase
             ->call('openCaregiverInvitePanel')
             ->set('certificationTypes', ['cpr'])
             ->assertSee('Certifications &amp; training', false)
-            ->assertSee($qualified->name)
-            ->assertDontSee($withoutCredential->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($qualified->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($withoutCredential->name))
             ->assertSee('CPR')
             ->assertSee('Reported by caregiver')
             ->assertDontSee('private-request-invite.pdf')
             ->assertDontSee('Private operations note')
             ->set('caregiverSearch', 'Qualified')
             ->assertSee('Search results')
-            ->assertSee($qualified->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($qualified->name))
             ->call('beginCaregiverInvitation', $qualified->id)
             ->assertSet('confirmingCaregiverId', $qualified->id)
             ->assertSee('Reported by caregiver')

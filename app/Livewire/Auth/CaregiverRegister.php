@@ -6,6 +6,7 @@ use App\Models\CaregiverProfile;
 use App\Models\User;
 use App\Services\Caregiver\CaregiverBackgroundService;
 use App\Services\Caregiver\CaregiverOnboardingEmailService;
+use App\Support\CaregiverDemographics;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -82,6 +83,7 @@ class CaregiverRegister extends Component
             [
                 'status' => 'draft',
                 'care_background_schema_version' => CaregiverBackgroundService::SCHEMA_VERSION,
+                'demographics_schema_version' => CaregiverDemographics::SCHEMA_VERSION,
             ]
         );
         app(CaregiverOnboardingEmailService::class)->sendWelcome($user);

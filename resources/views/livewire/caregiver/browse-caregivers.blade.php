@@ -125,8 +125,9 @@
                 @forelse($caregivers as $c)
                     @php
                         $photoUrl = $c->profile_photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($c->profile_photo_path) : null;
-                        $nameParts = preg_split('/\s+/', trim((string) $c->user->name));
-                        $initials = collect($nameParts)->filter()->map(fn($part) => strtoupper(substr($part, 0, 1)))->take(2)->implode('');
+                        $publicName = \App\Support\CaregiverPublicIdentity::displayName($c->user?->name);
+                        $initials = \App\Support\CaregiverPublicIdentity::initials($c->user?->name);
+                        $personalDetails = \App\Support\CaregiverPublicIdentity::demographics($c);
                         $certificationSummary = $c->publicCertificationSummary($certificationCriteria, 3);
                         $experienceTags = $c->publicCareExperienceTags(3);
                     @endphp
@@ -134,7 +135,7 @@
                     <article class="rounded-2xl border border-[#E4DDD3] bg-white p-4 shadow-sm">
                         <div class="flex items-start gap-3">
                             @if ($photoUrl)
-                                <img src="{{ $photoUrl }}" alt="{{ $c->user->name }}" class="h-14 w-14 rounded-full object-cover border border-[#E4DDD3]">
+                                <img src="{{ $photoUrl }}" alt="{{ $publicName }}" class="h-14 w-14 rounded-full object-cover border border-[#E4DDD3]">
                             @else
                                 <div class="h-14 w-14 rounded-full bg-[#EAF6F6] text-[#0F3D3E] font-semibold flex items-center justify-center border border-[#BDD4F7]">
                                     {{ $initials }}
@@ -142,7 +143,8 @@
                             @endif
 
                             <div class="flex-1 min-w-0">
-                                <h3 class="font-display text-lg font-semibold text-[#17313F] truncate">{{ $c->user->name }}</h3>
+                                <h3 class="font-display text-lg font-semibold text-[#17313F] truncate">{{ $publicName }}</h3>
+                                @if($personalDetails !== '')<p class="mt-1 text-sm text-[#607080]">{{ $personalDetails }}</p>@endif
                                 <p class="text-sm text-[#607080]">{{ $c->user->city }}, {{ $c->user->state }}</p>
                                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[#607080]">
                                     @if ((float) $c->average_rating > 0 && (int) $c->reviews_count > 0)

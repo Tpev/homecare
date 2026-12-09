@@ -35,6 +35,7 @@ use App\Services\ContinuousCoverage\ContinuousCoverageReplacementService;
 use App\Services\ContinuousCoverage\ContinuousCoverageRosterService;
 use App\Services\ContinuousCoverage\ContinuousCoverageScheduleService;
 use App\Services\Payments\BookingPaymentService;
+use App\Support\CaregiverPublicIdentity;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -315,11 +316,13 @@ class ContinuousCoverageFlowTest extends TestCase
         $caregiver = $this->caregiver([
             'name' => 'Charles Helpful',
             'email' => 'private-charles@example.test',
+            'date_of_birth' => now()->subYears(34)->toDateString(),
             'city' => 'Durham',
             'state' => 'NC',
         ]);
         $caregiver->caregiverProfile->update([
             'slug' => 'charles-helpful-'.$caregiver->id,
+            'gender' => 'male',
             'bio' => 'Experienced caregiver focused on companionship and meal support.',
             'years_experience' => 7,
             'is_accepting_new_clients' => true,
@@ -343,7 +346,9 @@ class ContinuousCoverageFlowTest extends TestCase
             ->assertSet('showCaregiverSearchModal', true)
             ->assertSee('Add a caregiver to this care team')
             ->assertSee('Saved caregivers')
-            ->assertSee('Charles Helpful')
+            ->assertSee('Charles H.')
+            ->assertSee('Male · 34 years old')
+            ->assertDontSee($caregiver->date_of_birth->toDateString())
             ->set('caregiverSearch', 'Char')
             ->assertSee('Search results')
             ->assertSee('7 years of experience')
@@ -439,10 +444,10 @@ class ContinuousCoverageFlowTest extends TestCase
             ->call('openCaregiverSearchModal')
             ->assertSee('Caregivers near Durham')
             ->assertSee('ordered by service-area match, then ratings, reviews, and completed care')
-            ->assertSeeInOrder(['Alex Nearby', 'Bailey Same State', 'Casey Farther Away'])
+            ->assertSeeInOrder(['Alex N.', 'Bailey S.', 'Casey A.'])
             ->assertSee('9 completed care visits')
             ->assertSee('96% reliability')
-            ->assertDontSee('Dana Not Accepting');
+            ->assertDontSee('Dana A.');
     }
 
     public function test_care_team_modal_filters_every_section_by_certification_and_revalidates_before_inviting(): void
@@ -475,15 +480,15 @@ class ContinuousCoverageFlowTest extends TestCase
             ->set('tab', 'team')
             ->call('openCaregiverSearchModal')
             ->set('certificationTypes', ['cpr'])
-            ->assertSee($qualified->name)
-            ->assertDontSee($withoutCredential->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($qualified->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($withoutCredential->name))
             ->assertSee('CPR')
             ->assertSee('Reported by caregiver')
             ->assertDontSee('private-coverage.pdf')
             ->assertDontSee('Private coverage note')
             ->set('caregiverSearch', 'Coverage')
-            ->assertSee($qualified->name)
-            ->assertDontSee($withoutCredential->name)
+            ->assertSee(CaregiverPublicIdentity::displayName($qualified->name))
+            ->assertDontSee(CaregiverPublicIdentity::displayName($withoutCredential->name))
             ->call('selectCaregiverForRoster', $qualified->id)
             ->assertSet('selectedCaregiverId', $qualified->id)
             ->set('certificationTypes', ['cna'])

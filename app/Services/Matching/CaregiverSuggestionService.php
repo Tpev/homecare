@@ -7,6 +7,7 @@ use App\Models\CareRequest;
 use App\Services\Marketplace\CaregiverCertificationFilter;
 use App\Support\CaregiverCertificationCriteria;
 use App\Support\CaregiverPrelaunch;
+use App\Support\CaregiverPublicIdentity;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -34,7 +35,7 @@ class CaregiverSuggestionService
         $profileQuery = CaregiverProfile::query()
             ->discoverable()
             ->with([
-                'user:id,name,city,state',
+                'user:id,name,city,state,date_of_birth',
                 'availabilities',
                 'skills:id,name',
                 'languages:id,name',
@@ -123,6 +124,7 @@ class CaregiverSuggestionService
         return [
             'user_id' => (int) $profile->user_id,
             'name' => (string) $user->name,
+            'personal_details' => CaregiverPublicIdentity::demographics($profile),
             'profile_photo_path' => $profile->profile_photo_path,
             'score' => max(1, $score),
             'proximity' => $proximity['label'],

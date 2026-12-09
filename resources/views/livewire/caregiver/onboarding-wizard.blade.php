@@ -55,6 +55,17 @@
                     <x-input label="City" wire:model="city" />
                 </div>
 
+                <div>
+                    <x-native-select-field
+                        label="Gender"
+                        id="onboarding-gender"
+                        wire:model="gender"
+                        :options="collect(['' => 'Select an answer'] + \App\Support\CaregiverDemographics::genderOptions())->map(fn($label, $value) => ['label' => $label, 'value' => $value])->values()->all()"
+                    />
+                    <x-input-error :messages="$errors->get('gender')" class="mt-1" />
+                    <p class="mt-2 text-xs leading-5 text-[#607080]">Your age and gender appear on your caregiver profile. Your date of birth stays private. Choose “Prefer not to say” to keep gender off your public profile.</p>
+                </div>
+
                 <x-native-select-field
                     label="State"
                     wire:model="state"

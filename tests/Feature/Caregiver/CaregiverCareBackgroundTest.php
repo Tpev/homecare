@@ -315,7 +315,7 @@ class CaregiverCareBackgroundTest extends TestCase
         $this->actingAs($family)
             ->get('/caregivers/search')
             ->assertOk()
-            ->assertSee($caregiver->name);
+            ->assertSee(\App\Support\CaregiverPublicIdentity::displayName($caregiver->name));
     }
 
     public function test_legacy_unanswered_caregiver_remains_available_in_invitation_search(): void

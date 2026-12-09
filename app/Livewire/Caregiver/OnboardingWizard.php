@@ -11,14 +11,17 @@ use App\Models\Skill;
 use App\Services\Caregiver\CaregiverBackgroundService;
 use App\Services\Images\CaregiverProfilePhotoProcessor;
 use App\Services\Ops\OpsAlertService;
+use App\Support\CaregiverDemographics;
 use App\Support\CaregiverOnboardingState;
 use App\Support\FunnelTracker;
+use App\Support\StaffAccess;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\WithFileUploads;
 use RuntimeException;
@@ -45,6 +48,14 @@ class OnboardingWizard extends Component
     public ?int $years_experience = null;
 
     public string $date_of_birth = '';
+
+    public string $gender = '';
+
+    #[Locked]
+    public string $originalGender = '';
+
+    #[Locked]
+    public string $originalDateOfBirth = '';
 
     public string $city = '';
 
@@ -83,6 +94,12 @@ class OnboardingWizard extends Component
         'DC' => 'District of Columbia',
     ];
 
+    public function boot(): void
+    {
+        $user = auth()->user()?->fresh();
+        abort_unless($user?->role === 'caregiver' && StaffAccess::allowsUser($user), 403);
+    }
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -104,7 +121,10 @@ class OnboardingWizard extends Component
 
         $this->bio = (string) $this->profile->bio;
         $this->years_experience = $this->profile->years_experience;
-        $this->date_of_birth = $user->date_of_birth?->format('Y-m-d') ?? '';
+        $this->date_of_birth = CaregiverDemographics::birthDate($user->getRawOriginal('date_of_birth'))?->format('Y-m-d') ?? '';
+        $this->originalDateOfBirth = $this->date_of_birth;
+        $this->gender = (string) $this->profile->gender;
+        $this->originalGender = $this->gender;
         $this->city = (string) $user->city;
         $this->state = (string) $user->state;
         $this->service_area_zip = (string) $this->profile->service_area_zip;
@@ -259,7 +279,8 @@ class OnboardingWizard extends Component
             1 => [
                 'bio' => ['required', 'string', 'min:40', 'max:2000'],
                 'years_experience' => ['required', 'integer', 'min:0', 'max:60'],
-                'date_of_birth' => ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString()],
+                'date_of_birth' => $this->dateOfBirthRules(),
+                'gender' => [Rule::requiredIf($this->profile->requiresDemographics()), 'nullable', Rule::in(array_keys(CaregiverDemographics::genderOptions()))],
                 'city' => ['required', 'string', 'max:120'],
                 'state' => ['required', Rule::in(array_keys($this->usStates))],
                 'profile_photo' => $this->profilePhotoRules(),
@@ -327,18 +348,14 @@ class OnboardingWizard extends Component
                 $end = (string) Arr::get($range, 'end', '');
 
                 if (! $this->isQuarterHour($start) || ! $this->isQuarterHour($end)) {
-                    $this->addError("availability.$day.$idx", 'Times must be in 15-minute increments.');
-
-                    return;
+                    throw ValidationException::withMessages(["availability.$day.$idx" => 'Times must be in 15-minute increments.']);
                 }
 
                 $startMin = $this->toMinutes($start);
                 $endMin = $this->toMinutes($end);
 
                 if ($startMin >= $endMin) {
-                    $this->addError("availability.$day.$idx", 'End time must be after start time.');
-
-                    return;
+                    throw ValidationException::withMessages(["availability.$day.$idx" => 'End time must be after start time.']);
                 }
 
                 $windows[] = [$startMin, $endMin];
@@ -348,20 +365,19 @@ class OnboardingWizard extends Component
 
             for ($i = 1; $i < count($windows); $i++) {
                 if ($windows[$i][0] < $windows[$i - 1][1]) {
-                    $this->addError("availability.$day", 'Overlapping ranges are not allowed.');
-
-                    return;
+                    throw ValidationException::withMessages(["availability.$day" => 'Overlapping ranges are not allowed.']);
                 }
             }
         }
 
         if ($enabledDays === 0) {
-            $this->addError('availability', 'Add at least one availability range.');
+            throw ValidationException::withMessages(['availability' => 'Add at least one availability range.']);
         }
     }
 
     private function saveDraft(bool $submitForReview, bool $saveBackground): bool
     {
+        $this->validate(['gender' => ['nullable', Rule::in(array_keys(CaregiverDemographics::genderOptions()))]]);
         $photoProcessor = app(CaregiverProfilePhotoProcessor::class);
         $backgroundService = app(CaregiverBackgroundService::class);
         $newProfilePhotoPath = null;
@@ -399,6 +415,7 @@ class OnboardingWizard extends Component
 
                 $persistedProfile = CaregiverProfile::query()
                     ->lockForUpdate()
+                    ->where('user_id', $user->id)
                     ->findOrFail($this->profile->getKey());
 
                 if ($persistedProfile->status === 'active') {
@@ -415,7 +432,7 @@ class OnboardingWizard extends Component
                 $user->forceFill([
                     'city' => trim($this->city),
                     'state' => strtoupper($this->state),
-                    'date_of_birth' => $this->date_of_birth,
+                    'date_of_birth' => $this->date_of_birth ?: null,
                 ])->save();
 
                 $this->profile->user()->associate($user);
@@ -432,6 +449,9 @@ class OnboardingWizard extends Component
                     'service_radius_miles' => $this->service_radius_miles,
                     'is_accepting_new_clients' => $this->is_accepting_new_clients,
                 ]);
+                if ($this->gender !== $this->originalGender) {
+                    $this->profile->gender = $this->gender ?: null;
+                }
 
                 if ($submitForReview) {
                     // Requesting a review must never remove an existing admin restriction.
@@ -534,6 +554,9 @@ class OnboardingWizard extends Component
             $this->certificationDocumentsToRemove = [];
         }
 
+        $this->gender = (string) $this->profile->fresh()->gender;
+        $this->originalGender = $this->gender;
+
         return true;
     }
 
@@ -564,7 +587,8 @@ class OnboardingWizard extends Component
         $this->validate([
             'bio' => ['required', 'string', 'min:40', 'max:2000'],
             'years_experience' => ['required', 'integer', 'min:0', 'max:60'],
-            'date_of_birth' => ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString()],
+            'date_of_birth' => $this->dateOfBirthRules(),
+            'gender' => [Rule::requiredIf($this->profile->requiresDemographics()), 'nullable', Rule::in(array_keys(CaregiverDemographics::genderOptions()))],
             'city' => ['required', 'string', 'max:120'],
             'state' => ['required', Rule::in(array_keys($this->usStates))],
             'profile_photo' => $this->profilePhotoRules(),
@@ -589,6 +613,16 @@ class OnboardingWizard extends Component
             : CaregiverOnboardingState::STEP_PROFILE_BASICS;
     }
 
+    private function dateOfBirthRules(): array
+    {
+        $rules = ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString()];
+        if ($this->profile->requiresDemographics() || $this->date_of_birth !== $this->originalDateOfBirth) {
+            $rules[] = 'after:'.now()->subYears(121)->toDateString();
+        }
+
+        return $rules;
+    }
+
     public function updatedProfilePhoto(): void
     {
         if ($this->redirectActiveProfileToDashboard()) {
@@ -608,7 +642,10 @@ class OnboardingWizard extends Component
 
         $status = CaregiverProfile::query()
             ->where('user_id', $user->id)
+            ->whereKey($this->profile->id)
             ->value('status');
+
+        abort_if($status === null, 403);
 
         if ($status !== 'active') {
             return false;

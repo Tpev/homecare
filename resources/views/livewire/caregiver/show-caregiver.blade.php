@@ -1,8 +1,9 @@
 <div data-ai-target="family.caregiver_profile" tabindex="-1" class="hc-page space-y-6 py-8 outline-none">
     @php
         $photoUrl = $caregiver->profile_photo_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($caregiver->profile_photo_path) : null;
-        $nameParts = preg_split('/\s+/', trim((string) $caregiver->user->name));
-        $initials = collect($nameParts)->filter()->map(fn($part) => strtoupper(substr($part, 0, 1)))->take(2)->implode('');
+        $publicName = \App\Support\CaregiverPublicIdentity::displayName($caregiver->user?->name);
+        $initials = \App\Support\CaregiverPublicIdentity::initials($caregiver->user?->name);
+        $personalDetails = \App\Support\CaregiverPublicIdentity::demographics($caregiver);
         $dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
         $availabilityByDay = $caregiver->availabilities->groupBy('day_of_week');
     @endphp
@@ -30,14 +31,15 @@
                 <div class="rounded-2xl border border-[#E4DDD3] bg-[#F7F2EA] p-5">
                     <div class="flex flex-col items-center text-center">
                         @if ($photoUrl)
-                            <img src="{{ $photoUrl }}" alt="{{ $caregiver->user->name }}" class="h-28 w-28 rounded-full object-cover border border-[#E4DDD3]">
+                            <img src="{{ $photoUrl }}" alt="{{ $publicName }}" class="h-28 w-28 rounded-full object-cover border border-[#E4DDD3]">
                         @else
                             <div class="h-28 w-28 rounded-full bg-[#EAF6F6] text-[#0F3D3E] border border-[#BDD4F7] font-semibold text-3xl flex items-center justify-center">
                                 {{ $initials }}
                             </div>
                         @endif
 
-                        <h1 class="mt-4 text-2xl font-display font-semibold text-[#17313F]">{{ $caregiver->user->name }}</h1>
+                        <h1 class="mt-4 text-2xl font-display font-semibold text-[#17313F]">{{ $publicName }}</h1>
+                        @if($personalDetails !== '')<p class="mt-1 text-sm text-[#607080]">{{ $personalDetails }}</p>@endif
                         <p class="text-sm text-[#607080]">{{ $caregiver->user->city }}, {{ $caregiver->user->state }}</p>
                         @guest
                             <x-marketing.phone-contact />
@@ -56,7 +58,7 @@
                         @endphp
                         <p class="mt-2 text-lg font-semibold text-[#17313F]">${{ number_format((float) $viewerRate, 2) }}/hr{{ $viewerAgreement ? ' total · your agreed rate' : '' }}</p>
                         <x-care-assistance-badge :active="$viewerAgreement?->program === \App\Models\CarePricingAgreement::CARE_ASSISTANCE" />
-                        <p class="text-sm text-[#607080] mt-1">â­ {{ number_format((float) $caregiver->average_rating, 1) }} ({{ $caregiver->reviews_count }} reviews)</p>
+                        <p class="text-sm text-[#607080] mt-1"><span aria-hidden="true">&#9733;</span> {{ number_format((float) $caregiver->average_rating, 1) }} ({{ $caregiver->reviews_count }} reviews)</p>
                         <p class="text-xs text-[#7B8794] mt-1">Reliability score: {{ number_format((float) $caregiver->reliability_score, 0) }}%</p>
 
                         <div class="mt-3 flex flex-wrap justify-center gap-2">

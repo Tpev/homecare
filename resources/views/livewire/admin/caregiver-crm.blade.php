@@ -190,6 +190,12 @@
                             @endif
                         </section>
 
+                        @if(auth()->user()?->isAdministrator())
+                            <div class="cg-section">
+                                <livewire:admin.caregiver-gender-editor :caregiver-user-id="$selected['user_id']" :key="'crm-caregiver-gender-'.$selected['user_id']" />
+                            </div>
+                        @endif
+
                         <form class="cg-section" wire:submit="saveRecord">
                             <h3>Notes & next action</h3>
                             <div class="cg-detail-grid">

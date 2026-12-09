@@ -11,6 +11,7 @@ use App\Models\FamilyCaregiverFavorite;
 use App\Models\User;
 use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Support\CaregiverCertificationCriteria;
+use App\Support\CaregiverPublicIdentity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -184,6 +185,7 @@ class CaregiverInvitationDiscoveryService
                 'status',
                 'bio',
                 'years_experience',
+                'gender',
                 'service_area_zip',
                 'service_radius_miles',
                 'is_accepting_new_clients',
@@ -206,7 +208,7 @@ class CaregiverInvitationDiscoveryService
                     ->limit(1),
             ])
             ->with([
-                'user:id,name,role,city,state',
+                'user:id,name,role,city,state,date_of_birth',
                 'skills:id,name',
                 'languages:id,name',
                 'careExperiences:id,label,sort_order,active',
@@ -270,6 +272,7 @@ class CaregiverInvitationDiscoveryService
             return [
                 'user_id' => (int) $profile->user_id,
                 'name' => $name,
+                'personal_details' => CaregiverPublicIdentity::demographics($profile),
                 'first_name' => $firstName !== '' ? $firstName : 'caregiver',
                 'initials' => Str::of($name)->trim()->explode(' ')->filter()->take(2)
                     ->map(fn ($part) => Str::upper(Str::substr((string) $part, 0, 1)))->implode(''),

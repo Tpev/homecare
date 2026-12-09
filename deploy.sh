@@ -522,6 +522,21 @@ prepaid_compatibility_files_for_version() {
   if (( version >= 4 )); then partner_crm_compatibility_files; fi
   if (( version >= 4 )); then partner_account_tools_compatibility_files; fi
   if (( version >= 4 )); then caregiver_weekday_shift_compatibility_files; fi
+  if (( version >= 4 )); then caregiver_profile_details_compatibility_files; fi
+}
+
+caregiver_profile_details_compatibility_files() {
+  cat <<'FILES'
+app/Models/CaregiverProfile.php
+app/Support/CaregiverDemographics.php
+app/Support/CaregiverPublicIdentity.php
+database/migrations/2026_12_09_000100_add_caregiver_demographics.php
+app/Services/Admin/CaregiverGenderService.php
+app/Livewire/Admin/CaregiverGenderEditor.php
+resources/views/livewire/admin/caregiver-gender-editor.blade.php
+resources/views/components/caregiver-demographics-prompt.blade.php
+resources/views/livewire/dashboard/home.blade.php
+FILES
 }
 
 caregiver_weekday_shift_compatibility_files() {

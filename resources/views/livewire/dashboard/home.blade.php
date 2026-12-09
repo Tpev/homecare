@@ -115,6 +115,8 @@
                 ];
             @endphp
 
+            <x-caregiver-demographics-prompt :profile="$profile" />
+
             @if ($caregiverDigest->count() > 0)
                 <x-card>
                     <x-slot:header>
