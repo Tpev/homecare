@@ -10,6 +10,7 @@ final class PartnerOptions
         return [
             'meal_delivery' => 'Meal delivery',
             'pharmacy_delivery' => 'Pharmacy pickup or delivery',
+            'bloodwork' => 'Bloodwork',
             'home_safety' => 'Home safety improvements',
             'estate_planning' => 'Estate planning & wills',
         ];
