@@ -42,12 +42,6 @@ class CareRequestSmsInvitation
         if (! $phone) {
             $this->stop('Add a valid phone number to this caregiver before sending an SMS invitation.');
         }
-        if (! $caregiver->sms_opt_in
-            || ($caregiver->sms_opt_in_phone && TwilioSmsClient::validPhone($caregiver->sms_opt_in_phone) !== $phone)
-            || app(CareRosterEvidence::class)->optedOut($caregiver)) {
-            $this->stop('This caregiver does not have current SMS consent for this number.');
-        }
-
         // Existing shifts deliberately do not restrict this informational outreach.
         if ($request->isRecurring()) {
             $slots = $request->recurringScheduleSlots();

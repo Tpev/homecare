@@ -128,9 +128,29 @@ class InviteSmsTest extends TestCase
         $this->assertSame(1, DB::table('customer_care_actions')->where('action', 'caregiver_sms_invitation')->count());
     }
 
+    public function test_invite_sms_opens_and_sends_without_checking_stored_consent_flags_or_history(): void
+    {
+        [$actor, $request, $caregiver] = $this->fixture();
+        $caregiver->update(['sms_opt_in' => false, 'sms_opt_in_phone' => '+19845550999']);
+        SmsMessage::create(['caregiver_user_id' => $caregiver->id, 'direction' => 'incoming', 'status' => 'received',
+            'body' => 'STOP', 'from_phone' => $caregiver->phone, 'to_phone' => '+19845550100']);
+        $edited = 'Hi Morgan, care in Durham on Dec 14, 8-10 AM. Reply YES or NO.';
+        $this->mock(TwilioSmsClient::class)->shouldReceive('sendMessage')->once()
+            ->withArgs(fn ($to, $body) => $to === $caregiver->phone && $body === $edited)
+            ->andReturn(['sid' => 'SM_cs_invite', 'status' => 'queued']);
+
+        $this->smsComponent($actor, $request)->call('open', $caregiver->id)->assertHasNoErrors()
+            ->assertSee('Message preview')->assertDontSee('does not have current SMS consent')
+            ->set('smsBody', $edited)->call('send')->assertHasNoErrors()->assertSee('SMS Queued');
+
+        $this->assertSame(1, SmsMessage::where('direction', 'outgoing')->count());
+        $this->assertFalse($caregiver->fresh()->sms_opt_in);
+        $this->assertSame('+19845550999', $caregiver->fresh()->sms_opt_in_phone);
+    }
+
     public static function changedDetails(): array
     {
-        return array_map(fn ($value) => [$value], ['schedule', 'pay', 'tasks', 'phone', 'consent', 'stop', 'suspension', 'closed']);
+        return array_map(fn ($value) => [$value], ['schedule', 'pay', 'tasks', 'phone', 'suspension', 'closed']);
     }
 
     #[DataProvider('changedDetails')]
@@ -143,8 +163,6 @@ class InviteSmsTest extends TestCase
             'pay' => $request->forceFill(['caregiver_pay_override_cents' => 4150])->save(),
             'tasks' => $request->tasks()->detach(),
             'phone' => $caregiver->update(['phone' => '+19845551234']),
-            'consent' => $caregiver->update(['sms_opt_in' => false]),
-            'stop' => SmsMessage::create(['caregiver_user_id' => $caregiver->id, 'direction' => 'incoming', 'status' => 'received', 'body' => 'STOP', 'from_phone' => $caregiver->phone, 'to_phone' => '+19845550100']),
             'suspension' => $caregiver->caregiverProfile->update(['screening_suspended_at' => now()]),
             'closed' => $request->update(['status' => 'cancelled']),
         };
