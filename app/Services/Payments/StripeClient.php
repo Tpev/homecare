@@ -100,7 +100,7 @@ class StripeClient
      */
     public function defaultPaymentMethodForCustomer(string $customerId): ?array
     {
-        if ($customerId === '') {
+        if ($customerId === '' || $this->usesManualInvoicesOnly($customerId)) {
             return null;
         }
 
@@ -596,6 +596,7 @@ class StripeClient
         string $currency,
         ?string $idempotencyKey = null,
     ): array {
+        $this->assertBookingChargesAllowed($customerId);
         if ($this->isBypass()) {
             return [
                 'payment_intent_id' => 'pi_bypass_booking_'.$booking->id,
@@ -692,6 +693,7 @@ class StripeClient
         string $currency,
         ?string $idempotencyKey = null,
     ): array {
+        $this->assertBookingChargesAllowed($customerId);
         if ($this->isBypass()) {
             return [
                 'payment_intent_id' => 'pi_bypass_booking_'.$booking->id,
@@ -777,6 +779,13 @@ class StripeClient
                 'status' => PaymentIntent::STATUS_SUCCEEDED,
                 'amount_received' => max(0, $amountToCaptureCents),
             ], $this->bypassFinancialDetails($paymentIntentId, $amountToCaptureCents));
+        }
+
+        if (config('services.stripe.manual_invoice_only_customers', []) !== []) {
+            // A previously authorized intent can outlive a billing-policy change.
+            // Read its actual owner before attempting capture; a failed lookup must not charge.
+            $owner = $this->client()->paymentIntents->retrieve($paymentIntentId, []);
+            $this->assertBookingChargesAllowed((string) $owner->customer);
         }
 
         try {
@@ -1073,6 +1082,7 @@ class StripeClient
         array $metadata = [],
         ?string $idempotencyKey = null,
     ): array {
+        $this->assertBookingChargesAllowed($customerId);
         if ($amountCents <= 0) {
             throw new PaymentException('Invalid additional charge amount.');
         }
@@ -1548,6 +1558,18 @@ class StripeClient
         }
 
         throw $lastException ?: new RuntimeException('Invalid Stripe webhook signature.');
+    }
+
+    private function usesManualInvoicesOnly(string $customerId): bool
+    {
+        return in_array($customerId, config('services.stripe.manual_invoice_only_customers', []), true);
+    }
+
+    private function assertBookingChargesAllowed(string $customerId): void
+    {
+        if ($this->usesManualInvoicesOnly($customerId)) {
+            throw new PaymentException('This family pays by manual invoice. Automatic visit charges are disabled. Contact the care team.');
+        }
     }
 
     private function client(): StripeSdk

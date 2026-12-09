@@ -60,6 +60,8 @@ return [
         'publishable_key' => env('STRIPE_KEY'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         'currency' => strtolower((string) env('STRIPE_CURRENCY', 'usd')),
+        // Timothy's agreed billing is staff-sent invoices. Never charge visits to his saved method.
+        'manual_invoice_only_customers' => ['cus_VhgDd2sPk6u5ct'],
         'bypass' => filter_var(env('STRIPE_BYPASS', env('APP_ENV') === 'local'), FILTER_VALIDATE_BOOL),
         'bypass_processing_fee_percent' => (float) env('STRIPE_BYPASS_PROCESSING_FEE_PERCENT', 2.9),
         'bypass_processing_fee_fixed_cents' => (int) env('STRIPE_BYPASS_PROCESSING_FEE_FIXED_CENTS', 30),
