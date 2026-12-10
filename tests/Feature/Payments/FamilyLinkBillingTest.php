@@ -118,6 +118,11 @@ class FamilyLinkBillingTest extends TestCase
     {
         $http = $this->mockSavedMethod('link');
         $method = app(StripeClient::class)->defaultPaymentMethodForCustomer('cus_link_regression');
+        // Capture checks the intent's owner when a manual-invoice policy is configured.
+        $http->shouldReceive('request')
+            ->with('get', 'https://api.stripe.com/v1/payment_intents/pi_link_regression', Mockery::any(), [], false, 'v1')
+            ->andReturn([json_encode(['id' => 'pi_link_regression', 'object' => 'payment_intent',
+                'status' => 'requires_capture', 'customer' => 'cus_link_regression', 'amount' => 10000]), 200, []]);
         $http->shouldReceive('request')->once()
             ->with('post', 'https://api.stripe.com/v1/payment_intents', Mockery::any(), Mockery::on(function ($params): bool {
                 $this->assertSame('pm_link_regression', $params['payment_method']);

@@ -533,6 +533,7 @@ app/Services/Payments/PaymentRecoveryService.php
 app/Http/Controllers/PublicPaymentRecoveryController.php
 app/Livewire/CustomerCare/PaymentRecovery.php
 database/migrations/2026_12_10_180000_create_payment_recovery_links.php
+database/migrations/2026_12_10_210000_add_default_card_to_payment_recovery_links.php
 resources/views/public/payment-recovery.blade.php
 resources/views/livewire/customer-care/payment-recovery.blade.php
 FILES

@@ -400,6 +400,59 @@ class StripeClient
         }
     }
 
+    /** Prepare the customer's on-session confirmation for future recurring charges. */
+    public function prepareRecoveryCardForFuturePayments(string $intentId): array
+    {
+        if ($this->isBypass()) {
+            throw new PaymentException('Saving a card is unavailable in this preview.');
+        }
+        try {
+            $intent = $this->client()->paymentIntents->update($intentId, [
+                'setup_future_usage' => 'off_session',
+            ], $this->requestOptions('recovery-future-use:'.$intentId));
+
+            return $this->paymentIntentPayload($intent);
+        } catch (Throwable $exception) {
+            throw new PaymentException('Unable to prepare your card for future care payments. Please try again.', $exception->getMessage());
+        }
+    }
+
+    /** Verify ownership before making a confirmed recovery method the household default. */
+    public function recoveryPaymentMethodSummary(string $customerId, string $methodId): array
+    {
+        if ($this->isBypass() || $methodId === '') {
+            throw new PaymentException('Unable to verify the saved card. Please check payment status again.');
+        }
+        try {
+            $method = $this->client()->paymentMethods->retrieve($methodId)->toArray();
+        } catch (Throwable $exception) {
+            throw new PaymentException('Unable to verify the saved card. Please check payment status again.', $exception->getMessage());
+        }
+        if (($method['id'] ?? '') !== $methodId || ($method['customer'] ?? '') !== $customerId
+            || ! in_array($method['type'] ?? '', ['card', 'link'], true)
+            || (($method['type'] ?? '') === 'card' && ! is_array($method['card'] ?? null))) {
+            throw new PaymentException('Unable to verify the saved card. Please contact LoLo.');
+        }
+
+        return ['id' => $methodId, 'type' => $method['type'], 'brand' => $method['card']['brand'] ?? 'link',
+            'last4' => $method['card']['last4'] ?? null, 'exp_month' => $method['card']['exp_month'] ?? null,
+            'exp_year' => $method['card']['exp_year'] ?? null];
+    }
+
+    public function setRecoveryDefaultPaymentMethod(string $customerId, string $methodId, string $intentId): void
+    {
+        if ($this->isBypass()) {
+            throw new PaymentException('Saving a card is unavailable in this preview.');
+        }
+        try {
+            $this->client()->customers->update($customerId, [
+                'invoice_settings' => ['default_payment_method' => $methodId],
+            ], $this->requestOptions('recovery-default:'.$intentId.':'.$methodId));
+        } catch (Throwable $exception) {
+            throw new PaymentException('Your payment is confirmed, but we could not save your default card yet. Please check payment status again.', $exception->getMessage());
+        }
+    }
+
     public function expireGuestFamilySetupCheckoutSession(string $sessionId): void
     {
         if ($this->isBypass() || $sessionId === '') {
@@ -1680,6 +1733,7 @@ class StripeClient
             'payment_method_id' => is_array($payload['payment_method'] ?? null)
                 ? (string) ($payload['payment_method']['id'] ?? '') : (string) ($payload['payment_method'] ?? ''),
             'currency' => (string) ($payload['currency'] ?? ''),
+            'setup_future_usage' => $payload['setup_future_usage'] ?? null,
             'livemode' => $payload['livemode'] ?? null,
             'authorization_expires_at' => $this->captureBeforeFromPaymentIntent($payload),
             'last_payment_error' => $payload['last_payment_error'] ?? null,

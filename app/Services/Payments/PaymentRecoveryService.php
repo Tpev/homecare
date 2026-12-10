@@ -5,10 +5,12 @@ namespace App\Services\Payments;
 use App\Exceptions\Payments\PaymentException;
 use App\Models\CareBooking;
 use App\Models\CareBookingPayment;
+use App\Models\FamilyAccount;
 use App\Models\FamilyAccountActivityLog;
 use App\Models\PaymentRecoveryLink;
 use App\Models\User;
 use App\Services\CustomerCare\CustomerCareAccess;
+use App\Services\CustomerOnboarding\FamilyPaymentSetupService;
 use Illuminate\Support\Facades\DB;
 
 /** A bearer link grants access to one reviewed payment, never to the family account. */
@@ -98,8 +100,11 @@ class PaymentRecoveryService
             return 'unavailable';
         }
         $payment = $link->booking->payment;
-        if ($link->completed_at || ($payment && $this->resolved($link, $payment))) {
+        if ($link->completed_at || ($payment && $this->resolved($link, $payment) && ! $this->defaultCardPending($link))) {
             return 'completed';
+        }
+        if ($payment && $this->resolved($link, $payment) && $this->defaultCardPending($link)) {
+            return 'ready';
         }
         try {
             $this->assertCurrent($link);
@@ -144,10 +149,14 @@ class PaymentRecoveryService
         }
 
         return DB::transaction(function () use ($link, $newCard) {
+            FamilyAccount::whereKey($link->family_account_id)->lockForUpdate()->firstOrFail();
             CareBooking::whereKey($link->care_booking_id)->lockForUpdate()->firstOrFail();
             $link = PaymentRecoveryLink::lockForUpdate()->findOrFail($link->id);
             if ($this->state($link) === 'completed') {
-                return ['state' => 'completed'];
+                return ['state' => 'completed', 'defaultCardSaved' => (bool) $link->default_card_saved_at];
+            }
+            if ($link->booking->payment && $this->resolved($link, $link->booking->payment)) {
+                return $this->sync($link);
             }
             $this->assertCurrent($link);
             $booking = $link->booking;
@@ -184,6 +193,20 @@ class PaymentRecoveryService
                 }
             }
             $this->verifyIntent($link->fresh(), $intent);
+            if (in_array($intent['status'], ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)) {
+                // This consent applies only to a confirmation begun on the updated page.
+                // Previously completed recovery links never acquire permission retroactively.
+                if (! $link->default_card_consented_at || $link->stripe_payment_intent_id !== $intent['id']) {
+                    $current = $this->stripe->defaultPaymentMethodForCustomer($intent['customer_id']);
+                    $link->update(['default_card_consented_at' => now(), 'previous_default_payment_method_id' => $current['id'] ?? null]);
+                }
+                if (($intent['setup_future_usage'] ?? '') !== 'off_session') {
+                    $this->stripe->prepareRecoveryCardForFuturePayments($intent['id']);
+                    // A replayed idempotent update can contain an old status; always read the live intent.
+                    $intent = $this->stripe->retrievePaymentIntent($intent['id']);
+                }
+                $this->verifyIntent($link->fresh(), $intent);
+            }
             $link->update(['stripe_payment_intent_id' => $intent['id']]);
             if ($intent['status'] === 'requires_capture') {
                 return $this->sync($link);
@@ -206,7 +229,7 @@ class PaymentRecoveryService
     public function sync(PaymentRecoveryLink $link): array
     {
         if (! $link->stripe_payment_intent_id || ! $link->consented_at || ! $link->usable()) {
-            return ['state' => $this->state($link)];
+            return ['state' => $this->state($link), 'defaultCardSaved' => (bool) $link->default_card_saved_at];
         }
         $payment = $link->booking->payment;
         if ($link->stripe_payment_intent_id !== ($link->purpose === 'balance' ? $payment?->stripe_overage_payment_intent_id : $payment?->stripe_payment_intent_id)) {
@@ -218,7 +241,8 @@ class PaymentRecoveryService
         $this->finish($link->id);
 
         return ['state' => $this->state($link->fresh()) === 'completed' ? 'completed'
-            : (in_array($intent['status'], ['processing', 'requires_capture', 'succeeded']) ? 'processing' : 'ready')];
+            : (in_array($intent['status'], ['processing', 'requires_capture', 'succeeded']) ? 'processing' : 'ready'),
+            'defaultCardSaved' => (bool) $link->fresh()->default_card_saved_at];
     }
 
     /** Called after the existing signed Stripe webhook has reconciled the payment. */
@@ -233,9 +257,11 @@ class PaymentRecoveryService
     {
         DB::transaction(function () use ($id): void {
             $record = PaymentRecoveryLink::findOrFail($id);
+            $account = FamilyAccount::lockForUpdate()->findOrFail($record->family_account_id);
             $booking = CareBooking::lockForUpdate()->findOrFail($record->care_booking_id);
             $link = PaymentRecoveryLink::lockForUpdate()->findOrFail($id);
-            if (! $link->usable() || ! $link->consented_at) {
+            if (! $link->usable() || ! $link->consented_at || $account->status !== 'active'
+                || (int) $booking->family_account_id !== (int) $account->id) {
                 return;
             }
             $payment = $booking->payment;
@@ -257,6 +283,7 @@ class PaymentRecoveryService
                 }
             }
             if ($this->resolved($link, $payment)) {
+                $this->saveDefaultCard($link, $account);
                 $link->update(['completed_at' => now()]);
                 if ($link->purpose !== 'authorization' && ! $booking->family_confirmed_at) {
                     $booking->update(['family_confirmed_at' => now()]);
@@ -264,6 +291,43 @@ class PaymentRecoveryService
                 $this->log($link, 'payment_recovery_completed');
             }
         });
+    }
+
+    private function defaultCardPending(PaymentRecoveryLink $link): bool
+    {
+        return $link->default_card_consented_at && ! $link->default_card_saved_at && ! $link->default_card_superseded_at;
+    }
+
+    private function saveDefaultCard(PaymentRecoveryLink $link, FamilyAccount $account): void
+    {
+        if (! $this->defaultCardPending($link)) {
+            return;
+        }
+        // Retrieve Stripe's current state; neither browser input nor an old webhook chooses the card.
+        $intent = $this->stripe->retrievePaymentIntent($link->stripe_payment_intent_id);
+        $this->verifyIntent($link, $intent);
+        if (($intent['id'] ?? '') !== $link->stripe_payment_intent_id
+            || ! in_array($intent['status'] ?? '', ['requires_capture', 'succeeded'], true)
+            || ($intent['setup_future_usage'] ?? '') !== 'off_session'
+            || ($intent['customer_id'] ?? '') !== $account->stripe_customer_id) {
+            throw new PaymentException('Unable to verify your default card. Please check payment status again.');
+        }
+        $methodId = (string) ($intent['payment_method_id'] ?? '');
+        $card = $this->stripe->recoveryPaymentMethodSummary($intent['customer_id'], $methodId);
+        $current = $this->stripe->defaultPaymentMethodForCustomer($intent['customer_id']);
+        if (($current['id'] ?? null) !== $link->previous_default_payment_method_id && ($current['id'] ?? null) !== $methodId) {
+            // A newer billing choice wins over a delayed recovery callback.
+            $link->update(['default_card_superseded_at' => now()]);
+            $this->log($link, 'payment_recovery_default_card_superseded');
+
+            return;
+        }
+        if (($current['id'] ?? null) !== $methodId) {
+            $this->stripe->setRecoveryDefaultPaymentMethod($intent['customer_id'], $methodId, $intent['id']);
+        }
+        app(FamilyPaymentSetupService::class)->recordSummary($account, $card);
+        $link->update(['default_card_saved_at' => now()]);
+        $this->log($link, 'payment_recovery_default_card_saved');
     }
 
     public function revoke(User $actor, PaymentRecoveryLink $link): void

@@ -24,7 +24,7 @@ class PublicPaymentRecoveryController extends Controller
 
     public function start(Request $request, string $token, PaymentRecoveryService $service): Response
     {
-        $request->validate(['consent' => 'accepted', 'new_card' => 'sometimes|boolean']);
+        $request->validate(['consent' => 'accepted', 'save_default' => 'accepted', 'new_card' => 'sometimes|boolean']);
 
         return $this->action($token, $service, 'start', $request->boolean('new_card'));
     }

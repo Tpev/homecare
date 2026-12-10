@@ -31,6 +31,7 @@ for (const purpose of ['authorization', 'payment']) {
         customer.on('pageerror', error => errors.push(error.message));
         await customer.goto(url);
         await expect(customer.getByText('Secure payment with Stripe · No login needed')).toBeVisible();
+        await expect(customer.getByText('You also agree to save the card you confirm', {exact:false})).toBeVisible();
         await expect(customer.getByRole('heading', {name: purpose === 'authorization' ? 'Keep your care on track.' : 'Let’s finish your payment.'})).toBeVisible();
         expect(await customer.content()).not.toContain('caregiver_gross');
         expect(await customer.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

@@ -13,13 +13,13 @@
         <div class="icon" aria-hidden="true">↗</div><p class="eyebrow">Secure payment</p><h1 id="title">Let’s get you a new link.</h1><p>This link has expired or the visit details have changed. Please ask your LoLo contact for a new one.</p><p class="small">No payment was taken by opening this page.</p>
     @else
         @php($authorization = $link->purpose === 'authorization')
-        <div id="success" @if($state !== 'completed') hidden @endif><div class="icon" aria-hidden="true">✓</div><p class="eyebrow">You’re all set</p><h1 id="title">{{ $authorization ? 'Your card is authorized.' : 'Your payment is complete.' }}</h1><p>{{ $authorization ? 'Your visit is payment protected. This is a temporary hold, not a charge.' : 'Thank you. Your LoLo care team has the updated payment status.' }}</p><p class="small">You can safely close this page.</p></div>
+        <div id="success" @if($state !== 'completed') hidden @endif><div class="icon" aria-hidden="true">✓</div><p class="eyebrow">You’re all set</p><h1 id="title" tabindex="-1">{{ $authorization ? 'Your card is authorized.' : 'Your payment is complete.' }}</h1><p>{{ $authorization ? 'Your visit is payment protected. This is a temporary hold, not a charge.' : 'Thank you. Your LoLo care team has the updated payment status.' }}</p><p id="default-card-saved" @if(! $link->default_card_saved_at) hidden @endif>Your card is saved as your default for future care payments, including recurring visits.</p><p class="small">You can safely close this page.</p></div>
         <div id="recovery" @if($state === 'completed') hidden @endif>
             <p class="eyebrow">One simple step</p><h1 id="recovery-title">{{ $authorization ? 'Keep your care on track.' : 'Let’s finish your payment.' }}</h1>
             <p>{{ $authorization ? 'Confirm your card for this visit. Your bank may ask for a quick verification.' : 'Review your visit below and pay securely. You can use a different card if needed.' }}</p>
             <div class="summary"><div class="eyebrow">{{ $authorization ? 'Temporary card hold' : ($link->purpose === 'balance' ? 'Remaining balance' : 'Amount to pay') }}</div><div class="amount">${{ number_format($link->amount_cents / 100, 2) }}<span class="currency">{{ strtoupper($link->currency) }}</span></div><p>{{ $authorization ? 'This reserves funds. You are not paying now.' : 'Includes the applicable care and processing charges.' }}</p><div class="visit"><strong>Care visit · {{ $link->booking->scheduled_start_at->timezone(config('marketplace.timezone', 'America/New_York'))->format('M j, Y') }}</strong><span>@if($authorization){{ $link->booking->scheduled_start_at->timezone(config('marketplace.timezone', 'America/New_York'))->format('g:i A') }} – {{ $link->booking->scheduled_end_at->timezone(config('marketplace.timezone', 'America/New_York'))->format('g:i A') }} · Eastern Time @else{{ intdiv($link->booking->worked_minutes, 60) }}h {{ $link->booking->worked_minutes % 60 }}m of recorded care @endif</span></div></div>
             <div id="error" class="error" role="alert" hidden></div><div id="status" class="status" role="status" hidden></div>
-            <form id="payment-form"><div id="payment-element"></div><button id="submit" class="button" type="submit">{{ $authorization ? 'Continue to authorize card' : 'Continue to secure payment' }}</button><p class="small">{{ $authorization ? 'Continuing authorizes the temporary hold shown above.' : 'Continuing confirms the recorded care hours and payment amount above.' }}</p></form>
+            <form id="payment-form"><div id="payment-element"></div><button id="submit" class="button" type="submit">{{ $authorization ? 'Continue to authorize card' : 'Continue to secure payment' }}</button><p class="small">{{ $authorization ? 'Continuing authorizes the temporary hold shown above.' : 'Continuing confirms the recorded care hours and payment amount above.' }} You also agree to save the card you confirm as your default for future care payments, including recurring visits.</p></form>
             <button id="check-status" class="secondary" type="button" hidden>Check payment status</button>
             <button id="new-card" class="secondary" type="button" hidden>Use another card</button>
         </div>
@@ -41,10 +41,10 @@
         if (!response.ok) throw new Error(result.message || 'Please try again or reply to your LoLo contact.');
         return result;
     }
-    function complete() { document.getElementById('recovery').hidden = true; document.getElementById('success').hidden = false; document.getElementById('title').focus(); }
+    function complete(result) { document.getElementById('recovery').hidden = true; document.getElementById('success').hidden = false; document.getElementById('default-card-saved').hidden = !result.defaultCardSaved; document.getElementById('title').focus(); }
     async function sync() {
         const result = await post(syncUrl);
-        if (result.state === 'completed') { complete(); return; }
+        if (result.state === 'completed') { complete(result); return; }
         form.hidden = true; check.hidden = false; status.hidden = false;
         status.textContent = result.state === 'processing' ? 'We’re confirming your payment. Please do not submit another payment.' : 'Your payment still needs attention. You can try your card again or use another card.';
         if (result.state === 'ready') { form.hidden = false; elements = null; document.getElementById('payment-element').replaceChildren(); button.textContent = 'Try again'; }
@@ -53,9 +53,9 @@
         event.preventDefault(); if (confirming) return; confirming = true; button.disabled = true; error.hidden = true;
         try {
             if (!elements) {
-                const result = await post(startUrl, {consent:true, new_card:newCard});
+                const result = await post(startUrl, {consent:true, save_default:true, new_card:newCard});
                 newCard = false;
-                if (result.state === 'completed') { complete(); return; }
+                if (result.state === 'completed') { complete(result); return; }
                 if (result.state === 'processing') { await sync(); return; }
                 if (!key || !window.Stripe) throw new Error('Secure payment is temporarily unavailable. Please try again or contact LoLo.');
                 stripe = Stripe(key);
