@@ -26,10 +26,10 @@ class HomepageQuickRequestFlowTest extends TestCase
             ->assertOk()
             ->assertSeeText('Trusted help at home')
             ->assertSeeText('without becoming')
-            ->assertSeeText('What kind of help do you need?')
-            ->assertSee('name="service_type"', false)
-            ->assertSee('name="zip"', false)
-            ->assertSee(route('landing.get-care'), false);
+            ->assertSeeText('How often do you need care?')
+            ->assertSee('data-testid="care-request-entry"', false)
+            ->assertSee('name="type"', false)
+            ->assertSee(route('landing.request-care.start'), false);
     }
 
     public function test_guest_can_continue_homepage_quick_request_to_callback_page(): void

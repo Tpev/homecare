@@ -90,8 +90,8 @@
         .lolo-home .trust h2,
         .lolo-home .final-cta h2 { color: var(--cream); }
         .lolo-home h1 {
-            margin: 0 0 28px;
-            font-size: clamp(3.15rem, 5.15vw, 5.7rem);
+            margin: 0 0 22px;
+            font-size: clamp(3.15rem, 4.8vw, 5rem);
             font-weight: 500;
             letter-spacing: -.05em;
             line-height: .95;
@@ -166,23 +166,25 @@
         .lolo-home .hero {
             display: grid;
             grid-template-columns: 1.1fr .9fr;
-            align-items: center;
+            align-items: start;
             gap: 5vw;
             max-width: 1440px;
             min-height: 760px;
             margin: auto;
             overflow: hidden;
-            padding: 70px max(5vw, 36px) 120px;
+            padding: 48px max(5vw, 36px) 64px;
         }
         .lolo-home .hero-copy { max-width: 760px; }
-        .lolo-home .lede { max-width: 650px; color: #53605b; font-size: 1.15rem; line-height: 1.72; }
-        .lolo-home .hero-actions { display: flex; align-items: center; gap: 30px; margin: 34px 0 22px; }
+        .lolo-home .lede { max-width: 620px; color: #53605b; font-size: 1.075rem; line-height: 1.65; }
+        .lolo-home .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; margin: 22px 0; font-size: .86rem; }
+        .lolo-home .hero-actions .marketing-phone-contact { margin: 0; }
+        .lolo-home .hero-actions .marketing-phone-copy { color: #53605b; font-size: .86rem; }
         .lolo-home .text-link { border-bottom: 1px solid; font-weight: 600; }
         .lolo-home .reassurance { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; max-width: 530px; margin: 28px 0 0; padding: 0; list-style: none; color: #53605b; font-size: .86rem; line-height: 1.5; }
         .lolo-home .reassurance li { display: flex; align-items: flex-start; gap: 9px; }
         .lolo-home .reassurance span { text-wrap: balance; }
         .lolo-home .reassurance svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; color: var(--green); }
-        .lolo-home .hero-visual { position: relative; display: flex; align-items: center; justify-content: center; height: 610px; }
+        .lolo-home .hero-visual { position: relative; display: flex; align-items: center; justify-content: center; height: 560px; margin-top: 40px; }
         .lolo-home .hero-visual::before {
             position: absolute;
             width: 520px;
@@ -203,45 +205,17 @@
         .lolo-home .sage { background: #b9c8b6; }
         .lolo-home .gold { background: #e8cf8b; }
 
-        .lolo-home .booking-wrap { position: relative; z-index: 5; margin-top: -65px; padding: 0 max(4vw, 24px); }
-        .lolo-home .booking-card {
-            display: grid;
-            grid-template-columns: 1.5fr 1.15fr 1.25fr 1fr .8fr;
-            align-items: end;
-            gap: 15px;
-            max-width: 1380px;
-            margin: auto;
-            border: 1px solid var(--line);
-            border-radius: 30px;
-            background: #fffaf1;
-            padding: 30px;
-            box-shadow: 0 24px 70px rgba(35, 48, 45, .11);
-        }
-        .lolo-home .booking-heading { grid-column: 1 / -1; }
-        .lolo-home .booking-heading h2 { margin-bottom: 8px; font-size: 2rem; }
-        .lolo-home .booking-card label span {
-            display: block;
-            margin: 0 0 8px 4px;
-            font-size: .78rem;
-            font-weight: 700;
-            letter-spacing: .08em;
-            text-transform: uppercase;
-        }
-        .lolo-home .booking-card input,
-        .lolo-home .booking-card select {
-            width: 100%;
-            height: 54px;
-            border: 1px solid var(--line);
-            border-radius: 14px;
-            background: var(--cream);
-            color: var(--ink);
-            padding: 0 14px;
-        }
-        .lolo-home .schedule-toggle { display: flex; grid-column: 1 / 3; border-radius: 999px; background: var(--oat); padding: 5px; }
-        .lolo-home .schedule-option { flex: 1; cursor: pointer; border-radius: 999px; padding: 11px; text-align: center; }
-        .lolo-home .schedule-option:has(input:checked) { background: var(--green); color: #fff; }
-        .lolo-home .schedule-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-        .lolo-home .button.search { grid-column: 3 / -1; height: 52px; }
+        .lolo-home .booking-wrap { margin-top: 26px; scroll-margin-top: 150px; }
+        .lolo-home .care-entry { padding: 24px; border: 1px solid #31594d; border-radius: 22px; background: var(--green); color: var(--cream); box-shadow: 0 14px 32px #173f3524; }
+        .lolo-home .care-entry-label { margin: 0 0 8px; color: #e8cf8b; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        .lolo-home .care-entry h2 { margin: 0 0 20px; color: var(--cream); font-size: clamp(25px, 2.2vw, 30px); line-height: 1.2; letter-spacing: -.025em; }
+        .lolo-home .care-entry-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .lolo-home .care-entry-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; min-height: 82px; padding: 16px; border: 2px solid transparent; border-radius: 12px; background: var(--cream); color: var(--green); text-align: left; cursor: pointer; transition: background-color .2s, transform .2s; }
+        .lolo-home .care-entry-choice strong { display: block; font-size: 16px; font-weight: 700; }
+        .lolo-home .care-entry-choice small { display: block; margin-top: 4px; color: #53605b; font-size: 13px; }
+        .lolo-home .care-entry-arrow { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; background: #e9d8b8; font-size: 18px; }
+        .lolo-home .care-entry-choice:hover { background: #f3e5cb; transform: translateY(-2px); }
+        .lolo-home .care-entry-choice:focus-visible { outline: 3px solid #e8cf8b; outline-offset: 4px; }
 
         .lolo-home .section { max-width: 1440px; margin: auto; padding: 140px max(5vw, 36px); }
         .lolo-home .section-head { display: grid; grid-template-columns: 1.3fr .7fr; align-items: end; gap: 80px; margin-bottom: 55px; }
@@ -423,12 +397,8 @@
 
         @media (max-width: 900px) {
             .lolo-home h1 { font-size: clamp(3.15rem, 8vw, 4.4rem); }
-            .lolo-home .hero { grid-template-columns: 1fr; padding-top: 55px; }
-            .lolo-home .hero-visual { height: 480px; }
-            .lolo-home .booking-card { grid-template-columns: 1fr 1fr; }
-            .lolo-home .booking-heading,
-            .lolo-home .schedule-toggle,
-            .lolo-home .button.search { grid-column: 1 / -1; }
+            .lolo-home .hero { grid-template-columns: 1fr; padding-top: 36px; }
+            .lolo-home .hero-visual { height: 480px; margin-top: 0; }
             .lolo-home .profile-grid,
             .lolo-home .steps,
             .lolo-home .section-head,
@@ -445,22 +415,26 @@
         }
 
         @media (max-width: 560px) {
-            .lolo-home h1 { font-size: 2.85rem; line-height: .98; }
+            .lolo-home h1 { font-size: 2.65rem; line-height: 1; margin-bottom: 18px; }
             .lolo-home .nav-shell { height: 72px; }
             .lolo-home .nav-actions .button { padding: 9px 14px; }
             .lolo-home .mobile-menu nav { top: 72px; max-height: calc(100dvh - 72px); }
-            .lolo-home .hero { padding: 48px 22px 100px; }
-            .lolo-home .hero-actions { flex-direction: column; align-items: flex-start; gap: 18px; }
+            .lolo-home .hero { padding: 28px 20px 48px; }
+            .lolo-home .hero .eyebrow { font-size: .68rem; letter-spacing: .14em; margin-bottom: 14px; }
+            .lolo-home .lede { font-size: 1rem; line-height: 1.6; }
+            .lolo-home .hero-actions { flex-direction: column; align-items: flex-start; gap: 12px; }
+            .lolo-home .booking-wrap { margin-top: 22px; scroll-margin-top: 140px; }
+            .lolo-home .care-entry { padding: 20px 16px; border-radius: 18px; }
+            .lolo-home .care-entry h2 { font-size: 24px; margin-bottom: 18px; }
+            .lolo-home .care-entry-choices { gap: 10px; }
+            .lolo-home .care-entry-choice { position: relative; align-items: flex-start; min-height: 82px; padding: 12px 10px; }
+            .lolo-home .care-entry-choice strong { font-size: 14px; }
+            .lolo-home .care-entry-choice small { padding-right: 22px; font-size: 12px; }
+            .lolo-home .care-entry-arrow { position: absolute; right: 10px; bottom: 12px; width: 22px; height: 22px; font-size: 16px; }
             .lolo-home .reassurance { gap: 16px 18px; font-size: .82rem; }
             .lolo-home .hero-visual { height: 370px; }
             .lolo-home .hero-visual::before { width: 330px; height: 330px; }
             .lolo-home .hero-visual img { width: 320px; height: 320px; }
-            .lolo-home .booking-wrap { padding: 0 12px; }
-            .lolo-home .booking-card { grid-template-columns: 1fr; padding: 22px; }
-            .lolo-home .booking-card label,
-            .lolo-home .booking-heading,
-            .lolo-home .schedule-toggle,
-            .lolo-home .button.search { grid-column: 1; }
             .lolo-home .section,
             .lolo-home .dark-section { padding: 95px 22px; }
             .lolo-home .section-head { gap: 12px; }
@@ -525,7 +499,7 @@
                 <div class="nav-actions">
                     <a class="caregiver-join" href="{{ route('caregiver.register') }}">Caregiver? Join LoLo</a>
                     <a class="sign-in" href="{{ route('login') }}">Sign in</a>
-                    <a class="button small" href="{{ route('register') }}">Find care</a>
+                    <a class="button small" href="#booking">Find care</a>
                 </div>
             </div>
         </header>
@@ -534,11 +508,21 @@
             <div class="hero-copy">
                 <p class="eyebrow">Flexible support for aging at home</p>
                 <h1>Trusted help at home <em>in North Carolina</em></h1>
-                <p class="lede">Find and book trusted caregivers for companionship, errands, rides, meal preparation, and everyday support. Coordinate care from wherever you are, without becoming the care manager.</p>
-                <x-marketing.phone-contact />
+                <p class="lede">Find trusted caregivers for companionship, rides, meals, and everyday support — without becoming the care manager.</p>
+                <section class="booking-wrap" id="booking" aria-labelledby="booking-title">
+                    <form class="care-entry" data-testid="care-request-entry" action="{{ route('landing.request-care.start') }}" method="POST">
+                        @csrf
+                        <p class="care-entry-label">Start your care request</p>
+                        <h2 id="booking-title">How often do you need care?</h2>
+                        <div class="care-entry-choices">
+                            <button class="care-entry-choice" type="submit" name="type" value="one_time"><span><strong>One-time care</strong><small>A single visit</small></span><span class="care-entry-arrow" aria-hidden="true">→</span></button>
+                            <button class="care-entry-choice" type="submit" name="type" value="recurring"><span><strong>Regular care</strong><small>Weekly visits</small></span><span class="care-entry-arrow" aria-hidden="true">→</span></button>
+                        </div>
+                    </form>
+                </section>
                 <div class="hero-actions">
-                    <a class="button" href="{{ route('register') }}">Find care</a>
                     <a class="text-link" href="#video">Watch how LoLo works <span aria-hidden="true">↗</span></a>
+                    <x-marketing.phone-contact />
                 </div>
                 <ul class="reassurance" role="list" aria-label="Care with LoLo">
                     <li>
@@ -564,59 +548,6 @@
             <div class="hero-visual">
                 <img src="{{ asset('images/marketing/homepage/pexels-kampus-7551643.jpg') }}" alt="A caregiver and an older adult sitting together at home" width="5241" height="3494" fetchpriority="high" decoding="async">
             </div>
-        </section>
-
-        <section class="booking-wrap" id="booking" aria-labelledby="booking-title">
-            <form class="booking-card" method="GET" action="{{ route('landing.get-care') }}">
-                <div class="booking-heading">
-                    <p class="eyebrow">Start here</p>
-                    <h2 id="booking-title">What kind of help do you need?</h2>
-                </div>
-
-                <label>
-                    <span>Where is care needed?</span>
-                    <input name="zip" inputmode="numeric" autocomplete="postal-code" placeholder="ZIP code or city" required>
-                </label>
-                <label>
-                    <span>Type of support</span>
-                    <select name="service_type">
-                        <option value="Companion care">Companionship</option>
-                        <option value="Errands and rides">Transportation & errands</option>
-                        <option value="Meal prep">Meal preparation</option>
-                        <option value="Light housekeeping">Light housekeeping</option>
-                        <option value="Not sure yet">Not sure yet</option>
-                    </select>
-                </label>
-                <label>
-                    <span>Date</span>
-                    <input name="preferred_date" aria-label="Care date" type="date" min="{{ now()->toDateString() }}">
-                </label>
-                <label>
-                    <span>Start time</span>
-                    <select name="preferred_time" aria-label="Start time">
-                        <option>9:00 AM</option>
-                        <option>12:00 PM</option>
-                        <option>3:00 PM</option>
-                        <option>6:00 PM</option>
-                    </select>
-                </label>
-                <label>
-                    <span>Hours</span>
-                    <select name="preferred_hours" aria-label="Number of hours">
-                        <option value="1">1 hour</option>
-                        <option value="2">2 hours</option>
-                        <option value="3">3 hours</option>
-                        <option value="4">4 hours</option>
-                    </select>
-                </label>
-
-                <div class="schedule-toggle" aria-label="Care schedule">
-                    <label class="schedule-option"><input type="radio" name="care_schedule" value="one_time" checked><span>One-time</span></label>
-                    <label class="schedule-option"><input type="radio" name="care_schedule" value="recurring"><span>Recurring</span></label>
-                </div>
-                <input type="hidden" name="time_preference" value="this_week">
-                <button class="button search" type="submit">See available caregivers</button>
-            </form>
         </section>
 
         <x-marketing.testimonials theme="home" />
@@ -693,7 +624,7 @@
                             <small>{{ collect([$caregiver->user->city, $caregiver->user->state])->filter()->implode(', ') ?: 'Accepting new clients' }}</small>
                             <div class="card-actions">
                                 <a href="{{ route('caregivers.show', ['slug' => $caregiver->slug]) }}">View profile</a>
-                                <a class="select" href="{{ route('register') }}">Find care</a>
+                                <a class="select" href="#booking">Find care</a>
                             </div>
                         </div>
                     </article>
@@ -882,11 +813,11 @@
             <p class="eyebrow">Care that fits your family</p>
             <h2>Find trusted help for someone you love.</h2>
             <p>Choose the support, date, and time. Review available caregivers and book care that fits your family.</p>
-            <div><a class="button coral" href="{{ route('register') }}">Find care</a><a href="{{ route('caregivers.search') }}">View caregivers →</a></div>
+            <div><a class="button coral" href="#booking">Find care</a><a href="{{ route('caregivers.search') }}">View caregivers →</a></div>
             <small>Starting at $30 per hour. Book from one hour.</small>
         </section>
 
-        <x-public-footer />
+        <x-public-footer care-request-url="#booking" />
     </main>
 
     <script>

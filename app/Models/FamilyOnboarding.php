@@ -54,7 +54,9 @@ class FamilyOnboarding extends Model
             'City' => $s['city'] ?? '', 'State' => $s['state'] ?? '', 'ZIP code' => $s['zip'] ?? '',
             'What should a caregiver know?' => $s['care_notes'] ?? '',
             'What helps care go well?' => $s['care_preferences'] ?? '',
-            'Free welcome visit' => ($s['welcome_visit'] ?? '') === 'yes' ? 'Requested — 1 hour, free' : 'Declined',
+            'Free welcome visit' => match ($s['welcome_visit'] ?? '') {
+                'yes' => 'Requested — 1 hour, free', 'not_asked' => 'Not requested in this flow', default => 'Declined',
+            },
         ];
         if (($s['welcome_visit'] ?? '') === 'yes') {
             $details += [

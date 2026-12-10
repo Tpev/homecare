@@ -10,7 +10,7 @@ test.describe('Public LoLo landing page', () => {
 
         await expect(page.getByRole('heading', { name: /Trusted help at home/ })).toBeVisible();
         await expect(page.getByRole('img', { name: /A caregiver and an older adult sitting together at home/ })).toHaveJSProperty('complete', true);
-        await expect(page.locator('.nav-actions').getByRole('link', { name: 'Find care' })).toHaveAttribute('href', /\/register$/);
+        await expect(page.locator('.nav-actions').getByRole('link', { name: 'Find care' })).toHaveAttribute('href', '#booking');
 
         const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
         expect(mobileOverflow).toBe(false);
@@ -18,15 +18,19 @@ test.describe('Public LoLo landing page', () => {
         await page.getByText('Menu', { exact: true }).click();
         await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible();
         await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Become a caregiver' })).toHaveAttribute('href', /\/caregiver\/register$/);
+        await page.getByText('Menu', { exact: true }).click();
 
-        await page.getByPlaceholder('ZIP code or city').fill('27601');
-        await page.getByLabel('Recurring').check();
-        await expect(page.getByLabel('One-time')).not.toBeChecked();
-        await expect(page.getByLabel('Recurring')).toBeChecked();
-        await page.getByRole('button', { name: 'See available caregivers' }).click();
-
-        await expect(page).toHaveURL(/\/get-care\?.*zip=27601/);
-        await expect(page.getByText('Find trusted home care support')).toBeVisible();
+        const entry = page.getByTestId('care-request-entry');
+        await expect(entry).toBeVisible();
+        await entry.getByRole('button', { name: /^One-time care/ }).click();
+        await expect(page).toHaveURL(/\/request-care$/);
+        const form = page.getByTestId('homepage-care-request');
+        await form.getByLabel('Companionship', { exact: true }).check();
+        await form.getByLabel('Myself', { exact: true }).check();
+        await form.getByLabel('ZIP code where care is needed', { exact: true }).fill('27601');
+        await form.getByRole('button', { name: 'Continue to schedule' }).click();
+        await expect(form.getByRole('heading', { name: 'When would you like care?' })).toBeVisible();
+        await expect(page).not.toHaveURL(/\/get-care/);
 
         await page.setViewportSize({ width: 1440, height: 1000 });
         await page.goto('/');
@@ -70,6 +74,7 @@ test.describe('Public LoLo landing page', () => {
         const fittedPortrait = await portraitImage;
         expect(fittedPortrait.imageWidth).toBeCloseTo(fittedPortrait.portraitWidth, 0);
         expect(fittedPortrait.imageHeight).toBeCloseTo(fittedPortrait.portraitHeight, 0);
+        await page.locator('[data-youtube-id]').click();
         await expect(page.getByTitle('How LoLo Care works for families')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/_nve3ZnFsGM/);
         await expect(page.locator('.nav-shell .brand img')).toHaveAttribute('src', /lolo-wordmark-evergreen\.svg/);
         await expect(page.getByRole('heading', { name: 'Care at home, made simple.' })).toBeVisible();

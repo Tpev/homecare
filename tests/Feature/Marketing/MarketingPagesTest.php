@@ -40,19 +40,25 @@ class MarketingPagesTest extends TestCase
             ->assertSee(asset('apple-touch-icon.png'), false);
     }
 
-    public function test_landing_has_registration_ctas(): void
+    public function test_landing_starts_care_requests_before_account_creation(): void
     {
         $response = $this->get(route('landing'));
 
-        $response->assertSee(route('landing.get-care'), false);
-        $response->assertSee(route('register'), false);
+        $response->assertSee(route('landing.request-care.start'), false);
         $response->assertSee(route('caregiver.register'), false);
         $response->assertSee(route('caregivers.search'), false);
         $response->assertSeeText('Caregiver? Join LoLo');
-        $response->assertSee('href="'.route('register').'">Find care', false);
-        $response->assertDontSee('href="#booking">Find care', false);
-        $response->assertSee('What kind of help do you need?');
-        $response->assertSee('name="care_schedule"', false);
+        $response->assertSee('href="#booking">Find care', false);
+        $response->assertDontSee('href="'.route('register').'">Find care', false);
+        $response->assertSeeText('How often do you need care?');
+        $response->assertSee('data-testid="care-request-entry"', false);
+        $response->assertSee('name="type" value="one_time"', false);
+        $response->assertSee('name="type" value="recurring"', false);
+        $response->assertDontSee('data-testid="homepage-care-request"', false);
+        $response->assertDontSee('Free to post');
+        $response->assertDontSee('Support that fits your life');
+        $response->assertDontSee('See available caregivers');
+        $response->assertDontSee('autocomplete="new-password"', false);
         $response->assertSee('$30/hr');
         $response->assertSee('data-youtube-id="_nve3ZnFsGM"', false);
         $response->assertSee('https://i.ytimg.com/vi/_nve3ZnFsGM/hqdefault.jpg', false);
@@ -81,14 +87,23 @@ class MarketingPagesTest extends TestCase
             ->assertSee(asset('images/marketing/homepage/human-moment.jpg'), false);
     }
 
-    public function test_homepage_uses_lean_assets_without_losing_analytics(): void
+    public function test_homepage_stays_lightweight_and_request_page_loads_interactive_assets(): void
     {
         $this->get(route('landing'))
             ->assertOk()
             ->assertSee('https://www.googletagmanager.com/gtag/js?id=G-WJG3HG6EG6', false)
             ->assertDontSee('livewire/livewire', false)
+            ->assertDontSee('/build/assets/homepage-care-request-', false)
             ->assertDontSee('/build/assets/app-', false)
             ->assertDontSee('tallstackui', false);
+
+        $this->get(route('landing.request-care'))
+            ->assertOk()
+            ->assertSee('livewire/livewire', false)
+            ->assertSee('/build/assets/homepage-care-request-', false)
+            ->assertDontSee('/build/assets/app-', false)
+            ->assertDontSee('Free to post')
+            ->assertDontSee('Your account comes last');
 
         $this->get(route('landing.get-care'))
             ->assertOk()

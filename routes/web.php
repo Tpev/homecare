@@ -238,6 +238,8 @@ Route::prefix('payment-setup')->name('public.family-payment-setup.')->group(func
 });
 Route::get('/families', [MarketingPagesController::class, 'family'])->name('landing.family');
 Route::get('/get-care', [MarketingPagesController::class, 'getCare'])->name('landing.get-care');
+Route::get('/request-care', [MarketingPagesController::class, 'careRequest'])->name('landing.request-care');
+Route::post('/request-care', [MarketingPagesController::class, 'startCareRequest'])->name('landing.request-care.start');
 Route::get('/families/{variant}', [MarketingPagesController::class, 'familyVariant'])
     ->whereIn('variant', ['a', 'b', 'c', 'd', 'e'])
     ->name('landing.family.variant');

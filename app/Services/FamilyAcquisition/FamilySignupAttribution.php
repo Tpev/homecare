@@ -15,7 +15,7 @@ class FamilySignupAttribution
 
     public function capture(Request $request): void
     {
-        if (! $request->isMethod('GET') || ! $request->routeIs('register') || ! $request->hasSession()) {
+        if (! $request->isMethod('GET') || ! $request->routeIs('register', 'landing', 'landing.request-care') || ! $request->hasSession()) {
             return;
         }
 

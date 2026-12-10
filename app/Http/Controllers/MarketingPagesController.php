@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CaregiverProfile;
 use App\Services\Analytics\PageViewTracker;
+use App\Services\FamilyAcquisition\FamilySignupAttribution;
 use App\Support\CaregiverPrelaunch;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,10 @@ class MarketingPagesController extends Controller
 
     public function landing(Request $request, PageViewTracker $tracker): View|Response
     {
+        if (! $request->user()) {
+            app(FamilySignupAttribution::class)->capture($request);
+        }
+
         return $this->trackedLandingResponse(
             request: $request,
             tracker: $tracker,
@@ -48,6 +53,21 @@ class MarketingPagesController extends Controller
             view: 'marketing.family-callback',
             event: 'family'
         );
+    }
+
+    public function startCareRequest(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['type' => ['required', 'in:one_time,recurring']]);
+        $request->session()->flash('homepage_care_request_type', $validated['type']);
+
+        return redirect()->route('landing.request-care');
+    }
+
+    public function careRequest(Request $request): View
+    {
+        return view('marketing.care-request', [
+            'initialType' => $request->session()->pull('homepage_care_request_type'),
+        ]);
     }
 
     public function familyVariant(Request $request, string $variant): RedirectResponse

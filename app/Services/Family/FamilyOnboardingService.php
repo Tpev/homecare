@@ -97,6 +97,38 @@ class FamilyOnboardingService
         return $this->forOwner($user)?->status === 'in_progress';
     }
 
+    /** The public request flow already collected the setup details before signup. */
+    public function completeFromPostedRequest(User $user, CareRequest $request): void
+    {
+        $account = $this->accounts->account($user);
+        if (! $this->accounts->isOwner($user) || (int) $request->family_account_id !== (int) $account->id) {
+            return;
+        }
+        $record = FamilyOnboarding::firstOrCreate(['family_account_id' => $account->id], [
+            'initiated_by_user_id' => $user->id, 'source' => 'homepage_request', 'draft' => [], 'request_context' => [],
+        ]);
+        if ($record->status === 'completed') {
+            return;
+        }
+        $recipient = $request->recipient;
+        $snapshot = [
+            'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone,
+            'care_for' => $recipient->recipient_is_requester ? 'me' : 'family', 'recipient_name' => $recipient->full_name,
+            'relationship' => $recipient->relationship_to_family,
+            ...$request->only(['address_line1', 'address_line2', 'city', 'state', 'zip']),
+            'care_notes' => $request->additional_info, 'care_preferences' => $request->scope_of_work,
+            // This flow does not ask about a welcome visit. Do not record a decline.
+            'welcome_visit' => 'not_asked', 'submitted_at' => now()->utc()->toIso8601String(), 'timezone' => $this->timezone(),
+        ];
+        $record->forceFill(['status' => 'completed', 'completed_at' => now(), 'completed_by_user_id' => $user->id,
+            'started_at' => $record->started_at ?? now(), 'submitted_snapshot' => $snapshot,
+            'draft' => [], 'current_step' => 5, 'revision' => $record->revision + 1,
+            'request_handoff_completed_at' => now(), 'request_context' => null])->save();
+        app(FamilyCrmSyncService::class)->sync($record, app(FamilySignupAttribution::class)->current());
+        app(FamilyOnboardingDeliveryService::class)->createIntents($record);
+        FunnelTracker::track('family_onboarding_completed', $user, $record, ['source' => 'homepage_request']);
+    }
+
     private function locked(User $user): FamilyOnboarding
     {
         $enrollment = $this->forOwner($user);
