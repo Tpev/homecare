@@ -1,5 +1,5 @@
 <div>
-    @if($request && ! $request->isRecurring())
+    @if($request && (! $request->isRecurring() || in_array($request->status, ['draft', 'open'])))
         <button type="button" class="hc-secondary-button" wire:click="edit">Caregiver pay</button>
     @elseif($request?->caregiver_pay_override_cents !== null)
         <span class="text-sm">Starting caregiver pay: ${{ number_format($request->caregiver_pay_override_cents / 100, 2) }}/hour gross</span>
@@ -8,7 +8,7 @@
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-6" x-data x-trap.inert.noscroll="true" @keydown.escape.window="$wire.set('open', false)">
             <section role="dialog" aria-modal="true" aria-labelledby="caregiver-pay-title" class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white p-5 text-left shadow-xl sm:p-7">
                 <div class="flex items-center justify-between gap-3"><h2 id="caregiver-pay-title" class="text-xl font-semibold">Caregiver pay</h2><button type="button" class="hc-care-text-link" wire:click="$set('open', false)">Close</button></div>
-                <p class="mt-2 text-sm">{{ ($target->scheduled_start_at ?? $target->requested_start_at)?->format('D, M j · g:i A') }} · This visit only</p>
+                <p class="mt-2 text-sm">{{ $target instanceof \App\Models\CareRequest && $target->isRecurring() ? 'Starting rate for new caregiver offers on this recurring request.' : (($target->scheduled_start_at ?? $target->requested_start_at)?->format('D, M j · g:i A').' · This visit only') }}</p>
                 <form wire:submit="save" class="mt-5 flex min-h-0 flex-col">
                     <div class="space-y-4 overflow-y-auto">
                         @if($errors->any())<div role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-800">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif

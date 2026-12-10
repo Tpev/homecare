@@ -55,6 +55,7 @@ class HomepageCareRequestTest extends TestCase
         $this->assertSame('family', $user->role);
         $this->assertSame('919-555-0101', $user->phone);
         $this->assertSame('open', $request->status);
+        $this->assertSame(2400, $request->caregiver_pay_override_cents);
         $this->assertSame($user->id, $request->family_user_id);
         $this->assertNotNull($request->family_account_id);
         $this->assertSame('2026-12-14 09:00', $request->requested_start_at->format('Y-m-d H:i'));
@@ -85,6 +86,7 @@ class HomepageCareRequestTest extends TestCase
         $component = $this->ready($form, $user)->assertSee('Weekly, starting')->call('submit')->assertHasNoErrors();
         $request = CareRequest::sole();
         $this->assertSame('2026-12-16', $request->recurring_starts_on->toDateString());
+        $this->assertSame(2400, $request->caregiver_pay_override_cents);
         $this->assertSame('2027-02-01', $request->recurring_ends_on->toDateString());
         $this->assertSame([['day' => 3, 'start_time' => '08:00', 'end_time' => '10:00'], ['day' => 5, 'start_time' => '13:00', 'end_time' => '16:00']], $request->recurringScheduleSlots());
         $this->assertNull($request->requested_start_at);

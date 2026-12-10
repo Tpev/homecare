@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CareRequestInvitation extends Model
 {
+    protected $hidden = ['caregiver_accepted_rate_cents', 'caregiver_accepted_fee_policy', 'caregiver_pay_revision'];
+
     protected static function booted(): void
     {
         static::creating(fn (self $offer) => app(\App\Support\CaregiverCompensation::class)->snapshotOffer($offer));

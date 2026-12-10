@@ -271,7 +271,10 @@ class MarketplaceNotificationContextBuilder
             $details->push($this->detail('Schedule', $schedule));
         }
         if ($plan->hourly_rate !== null) {
-            $details->push($this->detail('Hourly rate', $this->moneyFromDecimal($plan->hourly_rate).'/hour'));
+            $rate = $recipient->role === 'caregiver'
+                ? app(MarketplacePricing::class)->quoteForPlan($plan, (int) $plan->caregiver_user_id, 60)['caregiver_gross_rate_cents'] / 100
+                : $plan->hourly_rate;
+            $details->push($this->detail($recipient->role === 'caregiver' ? 'Caregiver gross rate' : 'Hourly rate', $this->moneyFromDecimal($rate).'/hour'));
         }
 
         return $details;

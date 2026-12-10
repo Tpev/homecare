@@ -1,5 +1,52 @@
 import { expect, test } from '@playwright/test';
 
+for (const type of ['one_time', 'recurring']) {
+    test(`CS edits private family request pay for ${type}`, async ({ page }, testInfo) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.context().route('**/*', route => {
+            const url = new URL(route.request().url());
+            return url.hostname === '127.0.0.1' || ['data:', 'blob:'].includes(url.protocol) ? route.continue() : route.abort();
+        });
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill('customer_success@example.test');
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto('/admin/customer-care?search=Family%20pay');
+        await page.getByRole('link').filter({ hasText: `Family pay ${type} customer_success ${testInfo.project.name}` }).click();
+        const requestId = new URL(page.url()).pathname.split('/').pop();
+        await page.waitForFunction(() => (window as any).Livewire?.all().some((component: any) => component.name === 'customer-care.request-actions'));
+        await page.getByRole('button', { name: 'Edit request', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        const rate = dialog.getByLabel('Gross hourly rate (USD)', { exact: true });
+        await expect(rate).toHaveValue('24.00');
+        await rate.fill('31.25');
+        await rate.scrollIntoViewIfNeeded();
+        await dialog.screenshot({ path: testInfo.outputPath('private-caregiver-pay.png') });
+        await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+        await expect(page.getByText('Changes saved.', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Edit request', exact: true }).click();
+        await expect(rate).toHaveValue('31.25');
+        await dialog.getByRole('button', { name: 'Close panel' }).click();
+        const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+        await page.request.post('/logout', { form: { _token: token! } });
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill(`family.pay.customer_success.${testInfo.project.name}@example.test`);
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto(`/family/requests/${requestId}?tab=applicants`);
+        await expect(page.getByRole('heading', { name: `Family pay ${type} customer_success ${testInfo.project.name}`, exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Caregiver pay', exact: true })).toHaveCount(0);
+        for (const privateValue of ['31.25', 'caregiver_pay_override_cents', 'caregiver_accepted_rate_cents']) {
+            expect(await page.content()).not.toContain(privateValue);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+        expect(errors).toEqual([]);
+    });
+}
+
 for (const role of ['admin', 'customer_success']) {
     test(`${role} sees informational weekday shifts while inviting`, async ({ page }, testInfo) => {
         const errors: string[] = [];

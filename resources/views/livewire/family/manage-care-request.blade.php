@@ -108,11 +108,8 @@
             && ! $familyReview;
         $workedMinutes = (int) ($booking?->worked_minutes ?? 0);
         $workedLabel = sprintf('%dh %02dm', intdiv($workedMinutes, 60), $workedMinutes % 60);
-        $applicationRate = (float) ($hiredApplication?->proposed_rate ?? 0);
         $profileRate = (float) ($hiredApplication?->caregiver?->caregiverProfile?->resolvePlatformHourlyRate() ?? 0);
-        $baseShiftRate = $applicationRate > 0
-            ? $applicationRate
-            : ($profileRate > 0 ? $profileRate : (float) config('marketplace.family_estimate_hourly_rate', 30.00));
+        $baseShiftRate = $profileRate > 0 ? $profileRate : (float) config('marketplace.family_estimate_hourly_rate', 30.00);
         $shiftRate = $booking
             ? $pricing->hourlyRateForBooking($booking, $baseShiftRate)
             : $pricing->hourlyRateForRequest($requestItem, $baseShiftRate);
@@ -522,7 +519,7 @@
                         : null;
                     $selectedCaregiverRate = $pricing->hourlyRateForRequest(
                         $requestItem,
-                        (float) ($hiredApplication->proposed_rate ?: $selectedCaregiverProfile?->resolvePlatformHourlyRate() ?: config('marketplace.family_estimate_hourly_rate', 30.00))
+                        (float) ($selectedCaregiverProfile?->resolvePlatformHourlyRate() ?: config('marketplace.family_estimate_hourly_rate', 30.00))
                     );
                     $selectedCaregiverQuote = $usesPricingV2
                         ? $pricing->quoteForCurrentBooking($booking, 60)

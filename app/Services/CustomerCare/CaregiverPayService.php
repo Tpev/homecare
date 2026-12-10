@@ -131,7 +131,6 @@ class CaregiverPayService
                     'Payment settlement has started. This visit keeps its recorded pay.');
                 $this->ensure($after['caregiver_gross_rate_cents'] >= $before['caregiver_gross_rate_cents'], 'Accepted caregiver pay cannot be reduced.');
             } elseif ($target instanceof CareRequest) {
-                $this->ensure(! $target->isRecurring(), 'Choose a dated visit to change caregiver pay for recurring care.');
                 $this->ensure(in_array($target->status, ['draft', 'open']) && ! $target->booking, 'Open the assigned visit to change its caregiver pay.');
                 // Freeze old offers before changing the advertised price, including pre-migration offers.
                 foreach ([$target->applications()->whereIn('status', ['applied', 'shortlisted']), $target->invitations()->whereIn('status', ['pending', 'accepted'])] as $offers) {

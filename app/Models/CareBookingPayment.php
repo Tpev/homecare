@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CareBookingPayment extends Model
 {
+    protected $hidden = ['caregiver_gross_rate_cents', 'caregiver_fee_policy', 'caregiver_pay_revision',
+        'caregiver_gross_amount_cents', 'caregiver_amount_cents', 'platform_margin_cents', 'platform_contribution_cents',
+        'platform_fee_cents', 'stripe_processing_fee_cents', 'metadata'];
+
     use BelongsToFamilyAccount, HasFactory;
 
     public const STATUS_DRAFT = 'draft';

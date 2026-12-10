@@ -91,9 +91,22 @@ fwrite(STDOUT, Artisan::output());
 foreach (['admin', 'customer_success'] as $role) {
     User::factory()->create(['name' => 'Quick Actions '.$role, 'email' => $role.'@example.test', 'password' => 'CustomerCareQA!2026', 'role' => $role]);
     foreach (['desktop', 'mobile'] as $device) {
-        $family = User::factory()->create(['role' => 'family']);
+        $family = User::factory()->create(['role' => 'family', 'email' => 'family.pay.'.$role.'.'.$device.'@example.test', 'password' => 'CustomerCareQA!2026']);
         $caregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Alex Caregiver']);
         App\Models\CaregiverProfile::create(['user_id' => $caregiver->id, 'status' => 'active', 'platform_hourly_rate' => 30]);
+        foreach (['one_time', 'recurring'] as $type) {
+            $familyRequest = CareRequest::create(['family_user_id' => $family->id, 'created_by_user_id' => $family->id,
+                'title' => 'Family pay '.$type.' '.$role.' '.$device, 'scope_of_work' => 'Companionship.', 'request_type' => $type, 'status' => 'open',
+                'requested_start_at' => $type === 'one_time' ? now()->addDays(2)->setTime(10, 0) : null,
+                'requested_end_at' => $type === 'one_time' ? now()->addDays(2)->setTime(12, 0) : null,
+                'recurring_days' => $type === 'recurring' ? [1, 3] : null,
+                'recurring_start_time' => $type === 'recurring' ? '10:00' : null, 'recurring_end_time' => $type === 'recurring' ? '12:00' : null,
+                'recurring_starts_on' => $type === 'recurring' ? now()->addDay()->toDateString() : null,
+                'address_line1' => '123 Main Street', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601']);
+            $familyRequest->recipient()->create(['full_name' => 'Pat Family', 'relationship_to_family' => 'Parent']);
+            $familyRequest->tasks()->attach(App\Models\CareTask::firstOrCreate(['name' => 'Companionship'])->id);
+            $familyRequest->applications()->create(['caregiver_user_id' => $caregiver->id, 'status' => 'applied', 'proposed_rate' => 24]);
+        }
         $request = CareRequest::create(['family_user_id' => $family->id, 'title' => 'Quick care '.$role.' '.$device, 'scope_of_work' => 'Help at home.', 'request_type' => 'one_time', 'status' => 'filled', 'staff_managed' => true,
             'requested_start_at' => now()->addDay()->setTime(10, 0), 'requested_end_at' => now()->addDay()->setTime(12, 0),
             'address_line1' => '123 Main Street', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601']);

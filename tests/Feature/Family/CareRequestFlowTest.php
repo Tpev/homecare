@@ -658,6 +658,8 @@ class CareRequestFlowTest extends TestCase
         ]);
 
         Mail::assertSent(NewCareRequestOpsAlertMail::class, function (NewCareRequestOpsAlertMail $mail) use ($careRequest) {
+            $this->assertSame(2400, $careRequest->caregiver_pay_override_cents);
+
             return $mail->careRequest->is($careRequest)
                 && $mail->hasTo('peverelli.t@gmail.com')
                 && $mail->hasTo('hello@carelolo.com');

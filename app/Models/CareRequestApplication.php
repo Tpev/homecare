@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class CareRequestApplication extends Model
 {
+    protected $hidden = ['proposed_rate', 'caregiver_accepted_rate_cents', 'caregiver_accepted_fee_policy', 'caregiver_pay_revision'];
+
     use HasFactory;
 
     protected $attributes = ['offer_version' => 1];

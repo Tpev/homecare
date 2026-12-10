@@ -14,6 +14,10 @@ use Illuminate\Support\Str;
 
 class CareBooking extends Model
 {
+    // Internal compensation is accessed explicitly by authorized services, never serialized to clients.
+    protected $hidden = ['caregiver_gross_rate_cents', 'caregiver_fee_policy', 'caregiver_pay_override_cents',
+        'caregiver_pay_revision', 'caregiver_pay_key', 'agreement_snapshot'];
+
     use BelongsToFamilyAccount, HasFactory;
 
     public const STATUS_SCHEDULED = 'scheduled';

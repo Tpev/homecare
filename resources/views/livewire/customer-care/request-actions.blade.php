@@ -45,6 +45,18 @@
                                 <label class="block text-sm font-semibold">{{ $label }}<textarea wire:model="form.{{ $field }}" rows="2" class="mt-1 w-full rounded-lg border-gray-300" @if($field === 'scope_of_work') required @endif></textarea></label>
                             @endforeach
                             <fieldset><legend class="mb-2 text-sm font-semibold">Services</legend><div class="grid gap-2 sm:grid-cols-2">@foreach($tasks as $task)<label class="text-sm"><input type="checkbox" wire:model="form.tasks" value="{{ $task->id }}"> {{ $task->name }}</label>@endforeach</div></fieldset>
+                            <fieldset class="rounded-xl border bg-[#F3F7F3] p-4">
+                                <legend class="px-1 text-sm font-semibold">Caregiver pay · CS only</legend>
+                                @if($requestItem->isRecurring() && ! in_array($requestItem->status, ['draft', 'open']))
+                                    <p class="text-sm">Care is already assigned. Use Caregiver pay on the dated visit to change its pay.</p>
+                                @else
+                                    <label class="block text-sm font-semibold">Gross hourly rate (USD)
+                                        <input wire:model="caregiverHourlyRate" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Use standard rate" class="mt-1 block w-full rounded-lg border-gray-300 sm:max-w-xs">
+                                    </label>
+                                    <p class="mt-2 text-sm">Hidden from families. The family's price stays the same. Blank uses the applicable standard or Care Assistance rate.</p>
+                                    <p class="mt-1 text-sm text-gray-600">{{ $requestItem->isRecurring() ? 'This is the starting rate for new caregiver offers. Existing care assignments and dated visits keep their agreed pay. Higher offers already made to caregivers are honored.' : 'Higher offers already made to caregivers are honored. Accepted visit pay cannot be reduced.' }}</p>
+                                @endif
+                            </fieldset>
                         @endif
                         <div class="border-t pt-4">
                             @if($panel === 'edit' && $canChangeType)<label class="mb-3 block text-sm font-semibold">Care type<select wire:model.live="form.request_type" class="mt-1 block w-full rounded-lg border-gray-300"><option value="one_time">One-time visit</option><option value="recurring">Recurring care</option></select></label>@endif

@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CarePricingAgreement extends Model
 {
+    protected $hidden = ['caregiver_gross_rate_cents', 'caregiver_fee_policy'];
+
     public const PLATFORM_PAYS_PROCESSING = 'platform_pays_processing';
 
     public const CARE_ASSISTANCE = 'care_assistance';

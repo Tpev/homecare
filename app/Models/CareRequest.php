@@ -32,6 +32,13 @@ class CareRequest extends Model
 
     public const STATUS_EXPIRED = 'expired';
 
+    protected $hidden = ['caregiver_pay_override_cents', 'caregiver_pay_revision', 'caregiver_pay_key'];
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $request) => app(\App\Support\CaregiverCompensation::class)->initializeFamilyRequest($request));
+    }
+
     protected $fillable = [
         'family_account_id',
         'family_user_id',
@@ -84,6 +91,8 @@ class CareRequest extends Model
             'preferred_response_hours' => 'integer',
             'is_private' => 'boolean',
             'staff_managed' => 'boolean',
+            'caregiver_pay_override_cents' => 'integer',
+            'caregiver_pay_revision' => 'integer',
             'staff_archived_at' => 'datetime',
             'requested_start_at' => 'datetime',
             'requested_end_at' => 'datetime',

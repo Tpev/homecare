@@ -11,10 +11,34 @@ use Illuminate\Database\Eloquent\Model;
 /** Caregiver-only terms. Family prices and funding eligibility are never overridden. */
 class CaregiverCompensation
 {
+    public const FAMILY_REQUEST_RATE_CENTS = 2400;
+
+    /** Set the offer once, before invitations or applications can observe the request. */
+    public function initializeFamilyRequest(CareRequest $request): void
+    {
+        if ($request->staff_managed || $request->is_system_generated || $request->care_plan_id
+            || $request->caregiver_pay_override_cents !== null || $request->caregiver_pay_key
+            || ! $request->created_by_user_id) {
+            return;
+        }
+        $creator = \App\Models\User::find($request->created_by_user_id);
+        if ($creator?->role !== 'family' || $creator->isAdministrator()) {
+            return;
+        }
+        $request->forceFill(['caregiver_pay_override_cents' => self::FAMILY_REQUEST_RATE_CENTS,
+            'caregiver_pay_revision' => 1, 'caregiver_pay_key' => (string) \Illuminate\Support\Str::uuid()]);
+    }
+
     public function apply(CareBooking $booking, array $standard): array
     {
         $standardRate = (int) $standard['caregiver_gross_rate_cents'];
         $request = $booking->careRequest;
+        if (! $request && $booking->carePlan instanceof \App\Models\CarePlan) {
+            $source = $booking->carePlan->sourceCareRequest;
+            if ($source?->isRecurring()) {
+                $request = $source;
+            }
+        }
         if ($request?->exists && ! array_key_exists('caregiver_pay_override_cents', $request->getAttributes())) {
             $request = $request->fresh();
         }

@@ -2315,7 +2315,7 @@ class ManageCareRequest extends Component
                     }
                 }
                 $decisionMinutes = $hireDecisionStart && $hireDecisionEnd ? max(1, (int) $hireDecisionStart->diffInMinutes($hireDecisionEnd, false)) : 60;
-                $hireDecisionQuote = $this->recruitmentQuote((int) $decisionApplication->caregiver_user_id, (float) $decisionApplication->proposed_rate, $decisionMinutes);
+                $hireDecisionQuote = $this->recruitmentQuote((int) $decisionApplication->caregiver_user_id, 0, $decisionMinutes);
             }
         }
 

@@ -6,8 +6,10 @@ use App\Exceptions\Payments\PaymentException;
 use App\Models\CareRequest;
 use App\Models\CareTask;
 use App\Services\Booking\StaffCaregiverRemovalService;
+use App\Services\CustomerCare\CaregiverPayService;
 use App\Services\CustomerCare\ManagedCareService;
 use App\Services\CustomerCare\StaffRequestEditor;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -22,6 +24,11 @@ class RequestActions extends Component
 
     #[Locked]
     public string $version = '';
+
+    #[Locked]
+    public string $payVersion = '';
+
+    public string $caregiverHourlyRate = '';
 
     public string $panel = '';
 
@@ -51,6 +58,9 @@ class RequestActions extends Component
         $editor = app(StaffRequestEditor::class);
         $this->form = $editor->form($request);
         $this->version = $editor->version($request);
+        $payTarget = $request->isRecurring() ? $request : ($request->booking ?? $request);
+        $this->caregiverHourlyRate = $payTarget->caregiver_pay_override_cents === null ? '' : number_format($payTarget->caregiver_pay_override_cents / 100, 2, '.', '');
+        $this->payVersion = app(CaregiverPayService::class)->version($payTarget);
         $this->bookingId = null;
         $this->panel = 'edit';
         $this->resetValidation();
@@ -102,7 +112,16 @@ class RequestActions extends Component
         $request = $this->requestItem();
         try {
             if ($this->panel === 'edit') {
-                app(StaffRequestEditor::class)->save(auth()->user(), $request, $this->form, $this->version);
+                DB::transaction(function () use ($request): void {
+                    $payTarget = $request->isRecurring() ? $request : ($request->booking ?? $request);
+                    $savedAmount = $payTarget->caregiver_pay_override_cents === null ? '' : number_format($payTarget->caregiver_pay_override_cents / 100, 2, '.', '');
+                    if ($this->caregiverHourlyRate !== $savedAmount) {
+                        app(CaregiverPayService::class)->save(auth()->user(), $payTarget,
+                            $this->caregiverHourlyRate === '' ? null : $this->caregiverHourlyRate,
+                            $this->payVersion, 'Updated in Edit request.');
+                    }
+                    app(StaffRequestEditor::class)->save(auth()->user(), $request, $this->form, $this->version);
+                });
             } elseif ($this->panel === 'schedule' && $this->bookingId) {
                 app(StaffRequestEditor::class)->reschedule(auth()->user(), $request, $this->bookingId, $this->scope, $this->form);
             } else {
