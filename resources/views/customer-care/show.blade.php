@@ -25,6 +25,7 @@
                 @endif
             </div>
         </div>
+        <livewire:customer-care.payment-recovery :care-request="$careRequest->id" />
         @if(! $careRequest->staff_managed)
             @if($tab === 'visits')
                 <section class="my-5">@include('customer-care.partials.visits')</section>

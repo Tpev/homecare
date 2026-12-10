@@ -743,6 +743,25 @@ class StripeClient
     /**
      * @return array<string, mixed>
      */
+    public function createRecoveryBalanceIntent(CareBooking $booking, string $customerId, int $amountCents, string $currency, string $key): array
+    {
+        $this->assertBookingChargesAllowed($customerId);
+        if ($this->isBypass()) {
+            throw new PaymentException('Secure payment is unavailable in this preview.');
+        }
+        try {
+            $intent = $this->client()->paymentIntents->create([
+                'amount' => $amountCents, 'currency' => $currency, 'customer' => $customerId,
+                'capture_method' => 'automatic', 'description' => 'LoLo Care visit balance #'.$booking->id,
+                'metadata' => ['care_booking_id' => (string) $booking->id, 'family_account_id' => (string) $booking->family_account_id],
+            ], $this->requestOptions($key));
+        } catch (ApiErrorException $e) {
+            throw new PaymentException('Unable to prepare this payment. Please try again.', $e->getMessage());
+        }
+
+        return $this->paymentIntentPayload($intent);
+    }
+
     public function retrievePaymentIntent(string $paymentIntentId): array
     {
         if ($this->isBypass()) {
@@ -1658,6 +1677,8 @@ class StripeClient
             'amount_received' => (int) ($intent->amount_received ?? 0),
             'customer_id' => is_array($payload['customer'] ?? null)
                 ? (string) ($payload['customer']['id'] ?? '') : (string) ($payload['customer'] ?? ''),
+            'payment_method_id' => is_array($payload['payment_method'] ?? null)
+                ? (string) ($payload['payment_method']['id'] ?? '') : (string) ($payload['payment_method'] ?? ''),
             'currency' => (string) ($payload['currency'] ?? ''),
             'livemode' => $payload['livemode'] ?? null,
             'authorization_expires_at' => $this->captureBeforeFromPaymentIntent($payload),

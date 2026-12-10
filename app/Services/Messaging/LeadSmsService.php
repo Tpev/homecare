@@ -36,6 +36,26 @@ class LeadSmsService
         return $this->sendRecorded(null, null, $actor, trim($body), $to, TwilioSmsClient::normalizePhone($from), $requestKey, $uploads);
     }
 
+    public function sendPaymentRecovery(User $actor, \App\Models\PaymentRecoveryLink $link, string $body, string $requestKey): SmsMessage
+    {
+        \App\Services\CustomerCare\CustomerCareAccess::authorize($actor);
+        $recovery = app(\App\Services\Payments\PaymentRecoveryService::class);
+        if ($recovery->state($link->fresh()) !== 'ready' || ! str_contains($body, $recovery->url($link))) {
+            throw ValidationException::withMessages(['smsBody' => 'Keep the active payment recovery link in the message.']);
+        }
+        $family = $link->booking->family;
+        $to = TwilioSmsClient::normalizePhone((string) $family->phone);
+        if (Lead::where('sms_phone', $to)->whereNotNull('do_not_contact_at')->exists()) {
+            throw ValidationException::withMessages(['smsBody' => 'This contact is marked do not contact. You can copy the link instead.']);
+        }
+        $lead = Lead::where('family_account_id', $link->family_account_id)->where('sms_phone', $to)->first();
+        $message = $this->sendRecorded($lead, $lead ? 'lead_id' : null, $actor, trim($body), $to,
+            TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from')), $requestKey, [], linkUnknownToCaregiver: false);
+        $link->update(['sms_message_id' => $message->id]);
+
+        return $message;
+    }
+
     /** Narrow staff-only entry point; general caregiver CRM permission is unchanged. */
     public function sendForCareRoster(User $recipient, User $actor, \App\Models\CareRequest $request, string $body, string $requestKey): SmsMessage
     {
@@ -91,7 +111,7 @@ class LeadSmsService
         return $this->sendRecorded($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $uploads);
     }
 
-    private function sendRecorded(Lead|User|null $recipient, ?string $ownerKey, User $actor, string $body, string $to, string $from, string $requestKey, array $uploads): SmsMessage
+    private function sendRecorded(Lead|User|null $recipient, ?string $ownerKey, User $actor, string $body, string $to, string $from, string $requestKey, array $uploads, bool $linkUnknownToCaregiver = true): SmsMessage
     {
         $mediaService = app(SmsMediaService::class);
         $descriptions = $mediaService->describeUploads($uploads);
@@ -112,8 +132,8 @@ class LeadSmsService
         $payloadKey = hash('sha256', $from."\0".$to."\0".$body."\0".json_encode($fingerprint));
         $storedMedia = [];
         try {
-            $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, &$storedMedia) {
-                return DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, &$storedMedia): SmsMessage {
+            $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkUnknownToCaregiver, &$storedMedia) {
+                return DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkUnknownToCaregiver, &$storedMedia): SmsMessage {
                     $existing = SmsMessage::query()->where('request_key', $requestKey)->first();
                     if ($existing) {
                         abort_unless((! $ownerKey || $existing->{$ownerKey} === $recipient->id) && $existing->sent_by_user_id === $actor->id, 403);
@@ -156,7 +176,7 @@ class LeadSmsService
                     }
                     if ($ownerKey) {
                         $this->history->recordActivity($message);
-                    } else {
+                    } elseif ($linkUnknownToCaregiver) {
                         $this->history->linkByPhone($message, caregiverOnly: true);
                     }
 

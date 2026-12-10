@@ -33,6 +33,7 @@ class CustomerCareFamilyWorkspaceTest extends TestCase
         [$actor, $customer, $request] = $this->requestFixture();
         $caregiver = $this->caregiver();
         foreach ([$actor, $customer] as $viewer) {
+            $displayName = $viewer->role === 'family' ? \App\Support\CaregiverPublicIdentity::displayName($caregiver->name) : $caregiver->name;
             $class = $viewer->role === 'family' ? \App\Livewire\Family\ManageCareRequest::class : ManageCareRequest::class;
             Livewire::actingAs($viewer)->test($class, ['careRequest' => $request->id])
                 ->assertViewIs('livewire.family.manage-care-request')
@@ -40,11 +41,11 @@ class CustomerCareFamilyWorkspaceTest extends TestCase
                 ->assertSee('Care &amp; schedule details', false)
                 ->assertSee('Search &amp; invite', false)
                 ->assertSee('data-testid="discovery-row"', false)
-                ->assertSee($caregiver->name)
+                ->assertSee($displayName)
                 ->assertSee('View profile')
                 ->set('caregiverSearch', 'unmatched-person')
                 ->assertSee('No caregivers found')
-                ->call('clearCaregiverSearch')->assertSee($caregiver->name);
+                ->call('clearCaregiverSearch')->assertSee($displayName);
         }
     }
 

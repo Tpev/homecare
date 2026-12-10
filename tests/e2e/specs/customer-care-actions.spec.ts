@@ -1,5 +1,48 @@
 import { expect, test } from '@playwright/test';
 
+for (const purpose of ['authorization', 'payment']) {
+    test(`payment recovery ${purpose} has editable SMS and a private guest page`, async ({ page, browser }, testInfo) => {
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.context().route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+        await page.goto('/login');
+        await page.getByLabel('Email', { exact: true }).fill('customer_success@example.test');
+        await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
+        await page.getByRole('button', { name: 'Log in', exact: true }).click();
+        await expect(page).not.toHaveURL(/\/login$/);
+        await page.goto('/admin/customer-care?search=Payment%20recovery');
+        await page.getByRole('link').filter({ hasText: `Payment recovery ${purpose} customer_success ${testInfo.project.name}` }).click();
+        await page.waitForFunction(() => (window as any).Livewire?.all().some((c: any) => c.name === 'customer-care.payment-recovery'));
+        await page.getByRole('button', { name: 'Send recovery link', exact: true }).click();
+        const dialog = page.getByRole('dialog');
+        const url = await dialog.getByLabel('Secure customer link').inputValue();
+        const bounds = await dialog.boundingBox();
+        expect(bounds!.y).toBeGreaterThanOrEqual(0);
+        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+        await dialog.getByRole('button', {name:'Copy link', exact:true}).click();
+        await expect(dialog.getByRole('button', {name:'Copied!', exact:true})).toBeVisible();
+        await dialog.getByLabel('SMS message', { exact: true }).fill(`Hi Sarah, here is your secure LoLo link: ${url} No login needed. Reply if you need help.`);
+        await dialog.screenshot({path: testInfo.outputPath('recovery-sms-preview.png')});
+        await dialog.getByRole('button', {name:'Send SMS', exact:true}).click();
+        await expect(dialog.getByRole('status')).toContainText('SMS');
+        const guest = await browser.newContext({ viewport: testInfo.project.name === 'mobile' ? {width:393,height:851} : {width:1440,height:1000} });
+        await guest.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+        const customer = await guest.newPage();
+        customer.on('pageerror', error => errors.push(error.message));
+        await customer.goto(url);
+        await expect(customer.getByText('Secure payment with Stripe · No login needed')).toBeVisible();
+        await expect(customer.getByRole('heading', {name: purpose === 'authorization' ? 'Keep your care on track.' : 'Let’s finish your payment.'})).toBeVisible();
+        expect(await customer.content()).not.toContain('caregiver_gross');
+        expect(await customer.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+        await customer.screenshot({path:testInfo.outputPath('recovery-customer-page.png'),fullPage:true});
+        await customer.getByRole('button', {name: /Continue to/}).click();
+        await expect(customer.getByRole('alert')).toContainText('unavailable in this preview');
+        await expect(customer.getByText('No payment has been taken.', {exact:false})).toBeVisible();
+        await guest.close();
+        expect(errors).toEqual([]);
+    });
+}
+
 for (const type of ['one_time', 'recurring']) {
     test(`CS edits private family request pay for ${type}`, async ({ page }, testInfo) => {
         const errors: string[] = [];

@@ -332,6 +332,7 @@ class BookingPaymentService
         int $amountCents,
         string $revisionKey,
         ?CareBookingTimeCorrection $correction = null,
+        bool $allowNewPaymentMethod = false,
     ): CareBookingPayment {
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
@@ -347,7 +348,13 @@ class BookingPaymentService
             $revisionKey,
             $correction ? 'time_correction' : 'booking_authorization',
             $correction?->id,
+            allowNewPaymentMethod: $allowNewPaymentMethod,
         );
+    }
+
+    public function authorizationAmountForRecovery(CareBooking $booking): int
+    {
+        return $this->authorizationAmountCents($booking);
     }
 
     private function prepareAuthorizationIntentForAmount(
@@ -357,6 +364,7 @@ class BookingPaymentService
         string $purpose,
         ?int $correctionId,
         bool $forceNewIntent = false,
+        bool $allowNewPaymentMethod = false,
     ): CareBookingPayment {
         if ($this->pricing->hasUnappliedAgreement($booking)) {
             throw new PaymentException('This visit needs its agreed pricing restored before payment can be authorized. Please contact LoLo Care support.');
@@ -396,14 +404,14 @@ class BookingPaymentService
         $customerId = $this->stripe->ensureFamilyCustomer($family);
         $defaultPaymentMethod = $this->stripe->defaultPaymentMethodForCustomer($customerId);
 
-        if (! $defaultPaymentMethod) {
+        if (! $defaultPaymentMethod && ! $allowNewPaymentMethod) {
             throw new PaymentException(
                 'Add a payment method before hiring. Open Billing & Payments from your account menu.'
             );
         }
 
         $currency = $this->stripe->currency();
-        $paymentMethodId = (string) $defaultPaymentMethod['id'];
+        $paymentMethodId = (string) ($defaultPaymentMethod['id'] ?? '');
         $authorizationKey = hash('sha256', implode('|', [
             $booking->id,
             $revisionKey,
@@ -1270,6 +1278,14 @@ class BookingPaymentService
     {
         $paymentIntentId = (string) ($object['id'] ?? '');
         $status = (string) ($object['status'] ?? '');
+        // A declined balance does not undo the charge already collected for this visit.
+        if ($paymentIntentId !== '' && $paymentIntentId === $payment->stripe_overage_payment_intent_id && $status !== 'succeeded') {
+            if (in_array($status, ['requires_action', 'requires_payment_method', 'canceled'], true)) {
+                $payment->update(['last_error' => 'The remaining visit balance still needs payment.']);
+            }
+
+            return $payment->fresh();
+        }
         $amount = (int) ($object['amount'] ?? 0);
         $amountReceived = (int) ($object['amount_received'] ?? 0);
         $clientSecret = (string) ($object['client_secret'] ?? '');
@@ -1283,6 +1299,10 @@ class BookingPaymentService
                 'failed_at' => null,
                 'last_error' => null,
             ];
+            $confirmedMethod = $object['payment_method_id'] ?? $object['payment_method'] ?? null;
+            if (is_string($confirmedMethod) && $confirmedMethod !== '') {
+                $payload['stripe_payment_method_id'] = $confirmedMethod;
+            }
 
             if ($clientSecret !== '') {
                 $payload['stripe_payment_intent_client_secret'] = $clientSecret;

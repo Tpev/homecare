@@ -101,6 +101,7 @@ class StripeWebhookController extends Controller
                 'payment_intent.requires_action',
             ], true)) {
                 $payments->handlePaymentIntentWebhook($object);
+                app(\App\Services\Payments\PaymentRecoveryService::class)->finishForIntent((string) ($object['id'] ?? ''));
             }
 
             if (in_array($type, ['transfer.created', 'transfer.paid'], true)) {

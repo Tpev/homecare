@@ -523,6 +523,19 @@ prepaid_compatibility_files_for_version() {
   if (( version >= 4 )); then partner_account_tools_compatibility_files; fi
   if (( version >= 4 )); then caregiver_weekday_shift_compatibility_files; fi
   if (( version >= 4 )); then caregiver_profile_details_compatibility_files; fi
+  if (( version >= 4 )); then payment_recovery_compatibility_files; fi
+}
+
+payment_recovery_compatibility_files() {
+  cat <<'FILES'
+app/Models/PaymentRecoveryLink.php
+app/Services/Payments/PaymentRecoveryService.php
+app/Http/Controllers/PublicPaymentRecoveryController.php
+app/Livewire/CustomerCare/PaymentRecovery.php
+database/migrations/2026_12_10_180000_create_payment_recovery_links.php
+resources/views/public/payment-recovery.blade.php
+resources/views/livewire/customer-care/payment-recovery.blade.php
+FILES
 }
 
 caregiver_profile_details_compatibility_files() {

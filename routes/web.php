@@ -228,6 +228,11 @@ Route::middleware(['web', 'auth', 'admin.email'])
     });
 
 Route::get('/', [MarketingPagesController::class, 'landing'])->name('landing');
+Route::prefix('payment-recovery')->name('public.payment-recovery.')->group(function () {
+    Route::get('/{token}', [\App\Http\Controllers\PublicPaymentRecoveryController::class, 'show'])->middleware('throttle:30,1,recovery-page')->name('show');
+    Route::post('/{token}/start', [\App\Http\Controllers\PublicPaymentRecoveryController::class, 'start'])->middleware('throttle:10,1,recovery-start')->name('start');
+    Route::post('/{token}/status', [\App\Http\Controllers\PublicPaymentRecoveryController::class, 'sync'])->middleware('throttle:30,1,recovery-status')->name('sync');
+});
 Route::prefix('payment-setup')->name('public.family-payment-setup.')->group(function () {
     Route::get('/{token}', [\App\Http\Controllers\PublicFamilyPaymentSetupController::class, 'show'])
         ->middleware('throttle:30,1')->name('show');

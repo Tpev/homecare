@@ -58,6 +58,7 @@ config([
     'services.stripe.secret' => null,
     'services.stripe.publishable_key' => null,
     'services.twilio.bypass' => true,
+    'services.twilio.sms_from' => '+19195550101',
     'services.slack.ops.enabled' => false,
     'marketplace.ops_alert_recipients' => [],
     'marketplace.caregiver_prelaunch_mode' => false,
@@ -116,6 +117,21 @@ foreach (['admin', 'customer_success'] as $role) {
         CareBooking::create(['care_request_id' => $request->id, 'care_request_application_id' => $application->id,
             'family_user_id' => $family->id, 'family_account_id' => $request->family_account_id, 'caregiver_user_id' => $caregiver->id,
             'status' => 'scheduled', 'scheduled_start_at' => $request->requested_start_at, 'scheduled_end_at' => $request->requested_end_at]);
+
+        foreach (['authorization', 'payment'] as $purpose) {
+            $family->update(['phone' => '+19195550112', 'name' => 'Sarah Parker']);
+            $recoveryRequest = $request->replicate()->unsetRelations();
+            $recoveryRequest->forceFill(['title' => 'Payment recovery '.$purpose.' '.$role.' '.$device, 'staff_managed' => false])->save();
+            $recoveryApplication = $recoveryRequest->applications()->create(['caregiver_user_id' => $caregiver->id, 'status' => 'hired', 'proposed_rate' => 24]);
+            $recoveryBooking = CareBooking::create(['care_request_id' => $recoveryRequest->id, 'care_request_application_id' => $recoveryApplication->id,
+                'family_user_id' => $family->id, 'caregiver_user_id' => $caregiver->id, 'status' => $purpose === 'payment' ? 'completed' : 'scheduled',
+                'scheduled_start_at' => $purpose === 'payment' ? now()->subDay()->setTime(10, 0) : now()->addDay()->setTime(10, 0),
+                'scheduled_end_at' => $purpose === 'payment' ? now()->subDay()->setTime(12, 0) : now()->addDay()->setTime(12, 0),
+                'expected_minutes' => 120, 'worked_minutes' => $purpose === 'payment' ? 120 : null,
+                'timesheet_submitted_at' => $purpose === 'payment' ? now()->subDay()->setTime(12, 0) : null]);
+            App\Models\CareBookingPayment::create(['care_booking_id' => $recoveryBooking->id, 'family_user_id' => $family->id,
+                'caregiver_user_id' => $caregiver->id, 'status' => 'failed', 'currency' => 'usd', 'stripe_customer_id' => 'cus_recovery_qa']);
+        }
 
         $scheduleCaregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Jordan Updated Schedule']);
         App\Models\CaregiverProfile::create(['user_id' => $scheduleCaregiver->id, 'status' => 'active', 'platform_hourly_rate' => 28,
