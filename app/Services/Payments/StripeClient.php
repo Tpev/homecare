@@ -922,6 +922,7 @@ class StripeClient
     public function createShiftTransfer(string $destination, int $amount, string $currency, ?string $source, string $group, array $metadata, string $key): array
     {
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata, $group);
+        KeriAdrianPayout::assertAutomaticTransferAllowed($metadata, $group);
         if ($this->isBypass()) {
             return ['id' => 'tr_bypass_'.substr(hash('sha256', $key), 0, 18), 'amount' => $amount, 'currency' => $currency,
                 'destination' => $destination, 'source_transaction' => $source];
@@ -985,6 +986,7 @@ class StripeClient
         ?string $idempotencyKey = null,
     ): array {
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata);
+        KeriAdrianPayout::assertAutomaticTransferAllowed($metadata);
         if ($amountCents <= 0) {
             throw new PaymentException('Transfer amount must be greater than zero.');
         }
@@ -1029,6 +1031,7 @@ class StripeClient
         ?string $idempotencyKey = null,
     ): array {
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata, $transferGroup);
+        KeriAdrianPayout::assertAutomaticTransferAllowed($metadata, $transferGroup);
         if ($amountCents <= 0 || $sourceChargeId === '' || $transferGroup === '') {
             throw new PaymentException('Transfer source and amount must be valid.');
         }
@@ -1077,6 +1080,7 @@ class StripeClient
         string $idempotencyKey,
     ): array {
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata);
+        KeriAdrianPayout::assertAutomaticTransferAllowed($metadata);
         if ($amountCents <= 0 || $sourceChargeId === '' || ($metadata['care_hour_domain'] ?? '') !== 'transfer') {
             throw new PaymentException('Prepaid transfer source and amount must be valid.');
         }
@@ -1533,6 +1537,7 @@ class StripeClient
         ?string $idempotencyKey = null,
     ): array {
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata, transferId: $transferId);
+        KeriAdrianPayout::assertAutomaticTransferAllowed($metadata, transferId: $transferId);
         if ($transferId === '' || $amountCents <= 0) {
             throw new PaymentException('Invalid transfer reversal payload.');
         }

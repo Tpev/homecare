@@ -30,6 +30,7 @@ class PrepaidBookingSettlementService
     private function settleLocked(int $bookingId): CareHourSettlement
     {
         \App\Services\Payments\KeriMondayPayout::assertAutomaticTransferAllowed(['care_booking_id' => $bookingId]);
+        \App\Services\Payments\KeriAdrianPayout::assertAutomaticTransferAllowed(['care_booking_id' => $bookingId]);
         if (TanyaPayoutReconciliation::guarded($bookingId)) {
             return CareHourSettlement::where('care_booking_id', $bookingId)->firstOrFail();
         }
