@@ -649,7 +649,6 @@ class StripeClient
         string $currency,
         ?string $idempotencyKey = null,
     ): array {
-        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         $this->assertBookingChargesAllowed($customerId);
         if ($this->isBypass()) {
             return [
@@ -747,7 +746,6 @@ class StripeClient
         string $currency,
         ?string $idempotencyKey = null,
     ): array {
-        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         $this->assertBookingChargesAllowed($customerId);
         if ($this->isBypass()) {
             return [
@@ -800,7 +798,6 @@ class StripeClient
      */
     public function createRecoveryBalanceIntent(CareBooking $booking, string $customerId, int $amountCents, string $currency, string $key): array
     {
-        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         $this->assertBookingChargesAllowed($customerId);
         if ($this->isBypass()) {
             throw new PaymentException('Secure payment is unavailable in this preview.');
@@ -848,7 +845,6 @@ class StripeClient
      */
     public function capturePaymentIntent(string $paymentIntentId, int $amountToCaptureCents, ?string $idempotencyKey = null): array
     {
-        JosefInvoiceSettlement::assertIntentAllowed($paymentIntentId);
         if ($this->isBypass()) {
             return array_merge([
                 'id' => $paymentIntentId,
@@ -857,11 +853,12 @@ class StripeClient
             ], $this->bypassFinancialDetails($paymentIntentId, $amountToCaptureCents));
         }
 
-        // A previously authorized intent can outlive a billing-policy change.
-        // Verify ownership even without customer-wide blocks; a failed lookup must not charge.
-        $owner = $this->client()->paymentIntents->retrieve($paymentIntentId, []);
-        JosefInvoiceSettlement::assertIntentAllowed($paymentIntentId, $owner->toArray()['metadata'] ?? []);
-        $this->assertBookingChargesAllowed((string) $owner->customer);
+        if (config('services.stripe.manual_invoice_only_customers', []) !== []) {
+            // A previously authorized intent can outlive a billing-policy change.
+            // Read its actual owner before attempting capture; a failed lookup must not charge.
+            $owner = $this->client()->paymentIntents->retrieve($paymentIntentId, []);
+            $this->assertBookingChargesAllowed((string) $owner->customer);
+        }
 
         try {
             $intent = $this->client()->paymentIntents->capture($paymentIntentId, [
@@ -924,7 +921,6 @@ class StripeClient
      */
     public function createShiftTransfer(string $destination, int $amount, string $currency, ?string $source, string $group, array $metadata, string $key): array
     {
-        JosefInvoiceSettlement::assertTransferAllowed($metadata, $group);
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata, $group);
         if ($this->isBypass()) {
             return ['id' => 'tr_bypass_'.substr(hash('sha256', $key), 0, 18), 'amount' => $amount, 'currency' => $currency,
@@ -988,7 +984,6 @@ class StripeClient
         array $metadata = [],
         ?string $idempotencyKey = null,
     ): array {
-        JosefInvoiceSettlement::assertTransferAllowed($metadata);
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata);
         if ($amountCents <= 0) {
             throw new PaymentException('Transfer amount must be greater than zero.');
@@ -1033,7 +1028,6 @@ class StripeClient
         array $metadata = [],
         ?string $idempotencyKey = null,
     ): array {
-        JosefInvoiceSettlement::assertTransferAllowed($metadata, $transferGroup);
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata, $transferGroup);
         if ($amountCents <= 0 || $sourceChargeId === '' || $transferGroup === '') {
             throw new PaymentException('Transfer source and amount must be valid.');
@@ -1082,7 +1076,6 @@ class StripeClient
         array $metadata,
         string $idempotencyKey,
     ): array {
-        JosefInvoiceSettlement::assertTransferAllowed($metadata);
         KeriMondayPayout::assertAutomaticTransferAllowed($metadata);
         if ($amountCents <= 0 || $sourceChargeId === '' || ($metadata['care_hour_domain'] ?? '') !== 'transfer') {
             throw new PaymentException('Prepaid transfer source and amount must be valid.');
@@ -1165,7 +1158,6 @@ class StripeClient
         array $metadata = [],
         ?string $idempotencyKey = null,
     ): array {
-        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         $this->assertBookingChargesAllowed($customerId);
         if ($amountCents <= 0) {
             throw new PaymentException('Invalid additional charge amount.');

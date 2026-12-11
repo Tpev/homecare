@@ -1527,8 +1527,7 @@ class BookingPaymentV2Service
 
     private function syncPayoutRecord(CareBookingPayment $payment, bool $transferred): void
     {
-        if (JosefInvoiceSettlement::guarded((int) $payment->care_booking_id)
-            || KeriMondayPayout::guarded((int) $payment->care_booking_id)) {
+        if (KeriMondayPayout::guarded((int) $payment->care_booking_id)) {
             return;
         }
         $booking = $payment->booking;
@@ -1858,8 +1857,7 @@ class BookingPaymentV2Service
             $currentPayment->setRelation('booking', $booking);
 
             // A manual settlement is authoritative even when an old job or webhook arrives later.
-            if (JosefInvoiceSettlement::guarded((int) $booking->id)
-                || KeriMondayPayout::guarded((int) $booking->id)) {
+            if (KeriMondayPayout::guarded((int) $booking->id)) {
                 return $currentPayment;
             }
 

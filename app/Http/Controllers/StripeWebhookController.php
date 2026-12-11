@@ -81,11 +81,6 @@ class StripeWebhookController extends Controller
         }
 
         try {
-            if (app(\App\Services\Payments\JosefInvoiceSettlement::class)->handle($type, $object, (bool) ($event->livemode ?? false), $event->account ?? null)) {
-                $inbox->forceFill(['status' => StripeWebhookEvent::STATUS_PROCESSED, 'processed_at' => now(), 'last_error' => null])->save();
-
-                return response()->json(['ok' => true]);
-            }
             // Prepaid objects have their own durable owners; legacy booking/setup events keep their existing handlers.
             if (app(\App\Services\CareHours\CareHourWebhookService::class)->handle($type, $object, (bool) ($event->livemode ?? false), $event->account ?? null)) {
                 $inbox->forceFill(['status' => StripeWebhookEvent::STATUS_PROCESSED, 'processed_at' => now(), 'last_error' => null])->save();
