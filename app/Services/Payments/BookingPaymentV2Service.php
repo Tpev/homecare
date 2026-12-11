@@ -1527,6 +1527,9 @@ class BookingPaymentV2Service
 
     private function syncPayoutRecord(CareBookingPayment $payment, bool $transferred): void
     {
+        if (KeriMondayPayout::guarded((int) $payment->care_booking_id)) {
+            return;
+        }
         $booking = $payment->booking;
         if (! $booking || (int) $payment->caregiver_gross_amount_cents <= 0) {
             return;
@@ -1852,6 +1855,11 @@ class BookingPaymentV2Service
             $booking = CareBooking::query()->lockForUpdate()->findOrFail($payment->care_booking_id);
             $currentPayment = $booking->payment()->lockForUpdate()->findOrFail($payment->id);
             $currentPayment->setRelation('booking', $booking);
+
+            // A manual settlement is authoritative even when an old job or webhook arrives later.
+            if (KeriMondayPayout::guarded((int) $booking->id)) {
+                return $currentPayment;
+            }
 
             try {
                 Oct17RecoveryPaymentGuard::assertSourceNotReassigned($currentPayment);

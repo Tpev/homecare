@@ -589,6 +589,9 @@ manual_reconciliation_compatibility_files() {
 app/Console/Commands/ReconcileTanyaPayout.php
 app/Services/CareHours/TanyaPayoutGateway.php
 app/Services/CareHours/TanyaPayoutReconciliation.php
+app/Console/Commands/PayKeriMonday.php
+app/Services/Payments/KeriMondayPayout.php
+app/Services/Payments/KeriMondayPayoutGateway.php
 FILES
 }
 
