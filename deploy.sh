@@ -592,6 +592,9 @@ app/Services/CareHours/TanyaPayoutReconciliation.php
 app/Console/Commands/PayKeriMonday.php
 app/Services/Payments/KeriMondayPayout.php
 app/Services/Payments/KeriMondayPayoutGateway.php
+app/Console/Commands/ReconcileJosefInvoice.php
+app/Services/Payments/JosefInvoiceSettlement.php
+app/Services/Payments/JosefInvoiceGateway.php
 FILES
 }
 

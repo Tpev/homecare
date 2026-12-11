@@ -76,6 +76,7 @@ class BookingPaymentService
 
     public function authorizeForBooking(CareBooking $booking, bool $forceReauthorize = false, bool $notify = true): CareBookingPayment|\App\Models\CareHourBookingFunding
     {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         $careHours = app(\App\Services\CareHours\PrepaidBookingFundingService::class);
         if ($careHours->isPrepaid($booking)) { return $careHours->prepare($booking); }
@@ -258,6 +259,9 @@ class BookingPaymentService
 
     public function canRetryAuthorization(CareBooking $booking): bool
     {
+        if (JosefInvoiceSettlement::guarded((int) $booking->id)) {
+            return false;
+        }
         $payment = $booking->relationLoaded('payment') ? $booking->payment : $booking->payment()->first();
         if (! $payment) {
             return false;
@@ -277,6 +281,7 @@ class BookingPaymentService
 
     public function retryAuthorizationForBooking(CareBooking $booking): CareBookingPayment|\App\Models\CareHourBookingFunding
     {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         $careHours = app(\App\Services\CareHours\PrepaidBookingFundingService::class);
         if ($careHours->isPrepaid($booking)) { return $careHours->prepare($booking); }
@@ -290,6 +295,7 @@ class BookingPaymentService
 
     public function prepareOnSessionAuthorization(CareBooking $booking, bool $forceNewIntent = false): CareBookingPayment|\App\Models\CareHourBookingFunding
     {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         $careHours = app(\App\Services\CareHours\PrepaidBookingFundingService::class);
         if ($careHours->isPrepaid($booking)) { return $careHours->prepare($booking); }
@@ -334,6 +340,7 @@ class BookingPaymentService
         ?CareBookingTimeCorrection $correction = null,
         bool $allowNewPaymentMethod = false,
     ): CareBookingPayment {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
             throw new PaymentException('Use this visit’s care-hours payment checkout to cover additional time.');
@@ -577,6 +584,7 @@ class BookingPaymentService
 
     public function syncPreparedAuthorization(CareBooking $booking, string $paymentIntentId): CareBookingPayment
     {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
             throw new PaymentException('Care-hours payments are confirmed through their own checkout.');
@@ -619,6 +627,9 @@ class BookingPaymentService
 
     public function recordClientAuthorizationFailure(CareBooking $booking, ?string $paymentIntentId, string $message): ?CareBookingPayment
     {
+        if (JosefInvoiceSettlement::guarded((int) $booking->id)) {
+            return $booking->payment()->first();
+        }
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) { return null; }
         $booking->loadMissing(['payment']);
 
@@ -657,6 +668,7 @@ class BookingPaymentService
 
     public function captureForBooking(CareBooking $booking, bool $notify = true): CareBookingPayment|\App\Models\CareHourSettlement
     {
+        JosefInvoiceSettlement::assertBookingAllowed((int) $booking->id);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
             return app(\App\Services\CareHours\PrepaidBookingSettlementService::class)->settle($booking);
@@ -1174,7 +1186,8 @@ class BookingPaymentService
     public function handlePaymentIntentWebhook(array $object): void
     {
         $paymentIntentId = (string) ($object['id'] ?? '');
-        if ($paymentIntentId === '') {
+        if ($paymentIntentId === '' || isset(JosefInvoiceSettlement::OLD_INTENTS[$paymentIntentId])
+            || JosefInvoiceSettlement::guarded((int) data_get($object, 'metadata.care_booking_id', 0))) {
             return;
         }
 
@@ -1276,6 +1289,9 @@ class BookingPaymentService
      */
     private function applyPaymentIntentState(CareBookingPayment $payment, array $object): CareBookingPayment
     {
+        if (JosefInvoiceSettlement::guarded((int) $payment->care_booking_id)) {
+            return $payment->fresh();
+        }
         $paymentIntentId = (string) ($object['id'] ?? '');
         $status = (string) ($object['status'] ?? '');
         // A declined balance does not undo the charge already collected for this visit.
@@ -1701,6 +1717,7 @@ class BookingPaymentService
                     ->lockForUpdate()
                     ->first();
                 if ($payment) {
+                    JosefInvoiceSettlement::assertBookingAllowed((int) $payment->care_booking_id);
                     Oct17RecoveryPaymentGuard::assertNormalPaymentFlowAllowed($payment);
                 }
                 $metadata = (array) ($payment?->metadata ?? []);
