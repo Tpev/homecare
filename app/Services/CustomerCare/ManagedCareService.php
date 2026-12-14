@@ -77,7 +77,7 @@ class ManagedCareService
             $recurring = $data['request_type'] === 'recurring';
             $attributes = array_intersect_key($data, array_flip(['title', 'scope_of_work', 'home_access_notes', 'address_line1', 'address_line2', 'city', 'state', 'zip', 'request_type', 'status']));
             $attributes += [
-                'staff_managed' => true, 'is_private' => false,
+                'staff_managed' => true, 'is_private' => $request?->is_private ?? false,
                 'requested_start_at' => $recurring ? null : $data['requested_start_at'],
                 'requested_end_at' => $recurring ? null : $data['requested_end_at'],
                 'recurring_days' => $recurring ? array_map('intval', $data['recurring_days']) : null,

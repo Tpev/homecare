@@ -20,6 +20,8 @@ Route::middleware(['auth', EnsureCustomerCareAccess::class, CareHoursPrivacyHead
         Route::get('/customers/{customer}/requests/create', [CustomerCareController::class, 'create'])->whereNumber('customer')->name('create');
         Route::post('/customers/{customer}/requests', [CustomerCareController::class, 'store'])->whereNumber('customer')->name('store');
         Route::get('/requests/{careRequest}', [CustomerCareController::class, 'show'])->whereNumber('careRequest')->name('show');
+        Route::get('/requests/{careRequest}/book-again', \App\Livewire\CustomerCare\BookAgain::class)
+            ->whereNumber('careRequest')->name('book-again');
         Route::get('/requests/{careRequest}/edit', [CustomerCareController::class, 'edit'])->whereNumber('careRequest')->name('edit');
         Route::post('/requests/{careRequest}', [CustomerCareController::class, 'update'])->whereNumber('careRequest')->name('update');
         Route::post('/requests/{careRequest}/actions', [CustomerCareController::class, 'action'])->whereNumber('careRequest')->middleware('throttle:60,1')->name('action');

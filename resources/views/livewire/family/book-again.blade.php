@@ -4,6 +4,8 @@
     @endif
 
     @php
+        $staffWorkspace = $staffWorkspace ?? false;
+        $isWeekly = $staffWorkspace && $weekly;
         $booking = $sourceRequest->booking;
         $lastVisitLabel = $booking?->scheduled_start_at
             ? $booking->scheduled_start_at->format('M d, Y')
@@ -18,13 +20,19 @@
 
     <section class="rounded-3xl border border-[#E4DDD3] bg-[#23483F] p-5 text-white shadow-sm sm:p-7">
         <div class="max-w-3xl">
-            <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D8E8D4]">Request care with {{ $caregiverFirstName }}</p>
-            <h1 class="mt-2 font-display text-3xl font-semibold leading-tight sm:text-4xl">
-                One visit or recurring care—without starting over.
-            </h1>
-            <p class="mt-3 text-base leading-7 text-[#F7F1E8]">
-                We copied the care details from {{ $lastVisitLabel }}. Choose how often you need care; the existing invitation, approval, and payment flow stays the same.
-            </p>
+            @if ($staffWorkspace)
+                <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D8E8D4]">{{ $sourceRequest->family->name }} · Previous visit {{ $lastVisitLabel }}</p>
+                <h1 class="mt-2 font-display text-3xl font-semibold leading-tight text-white sm:text-4xl">Book {{ $caregiverFirstName }} again</h1>
+                <p class="mt-3 text-base leading-7 text-[#F7F1E8]">Only {{ $caregiverFirstName }} will receive this private invitation. After they accept, return to the new request to confirm the hire for the family.</p>
+            @else
+                <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D8E8D4]">Request care with {{ $caregiverFirstName }}</p>
+                <h1 class="mt-2 font-display text-3xl font-semibold leading-tight sm:text-4xl">
+                    One visit or recurring care—without starting over.
+                </h1>
+                <p class="mt-3 text-base leading-7 text-[#F7F1E8]">
+                    We copied the care details from {{ $lastVisitLabel }}. Choose how often you need care; the existing invitation, approval, and payment flow stays the same.
+                </p>
+            @endif
         </div>
     </section>
 
@@ -32,16 +40,21 @@
         <x-card>
             <x-slot:header>
                 <div>
-                    <p class="hc-brand-kicker">One visit</p>
-                    <h2 class="mt-1 font-display text-2xl font-semibold text-[#17313F]">Invite {{ $caregiverFirstName }} for a specific date</h2>
-                    <p class="mt-1 text-sm text-[#607080]">They will see it in their work inbox. If they accept, you can hire them from the request page.</p>
+                    @if ($staffWorkspace)
+                        <h2 class="font-display text-2xl font-semibold text-[#17313F]">Schedule care for {{ $recipientName }}</h2>
+                        <p class="mt-1 text-sm text-[#607080]">Times are in {{ config('app.timezone') }}.</p>
+                    @else
+                        <p class="hc-brand-kicker">One visit</p>
+                        <h2 class="mt-1 font-display text-2xl font-semibold text-[#17313F]">Invite {{ $caregiverFirstName }} for a specific date</h2>
+                        <p class="mt-1 text-sm text-[#607080]">They will see it in their work inbox. If they accept, you can hire them from the request page.</p>
+                    @endif
                 </div>
             </x-slot:header>
 
             <div class="space-y-5">
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div>
-                        <x-input type="date" label="Starting day" wire:model.change="visitDate" />
+                        <x-input type="date" :label="$staffWorkspace ? 'First visit date' : 'Starting day'" wire:model.change="visitDate" />
                         @error('visitDate') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
@@ -53,6 +66,36 @@
                         @error('durationMinutes') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </div>
+
+                @if ($staffWorkspace)
+                    <div class="space-y-3">
+                        <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#17313F]">
+                            <input type="checkbox" wire:model.live="weekly" class="h-5 w-5 rounded border-[#AFA394] text-[#0F3D3E] focus:ring-[#0F3D3E]">
+                            Repeat weekly
+                        </label>
+                        @error('weekly') <p role="alert" class="text-sm text-red-600">{{ $message }}</p> @enderror
+                        @if ($isWeekly)
+                            <fieldset class="min-w-0" wire:key="book-again-weekdays">
+                                <legend class="text-sm font-semibold text-[#17313F]">Days of the week</legend>
+                                <p class="mt-1 text-sm text-[#526474]">Include the day of the first visit. Each visit uses the same start time and duration.</p>
+                                <div class="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                                    @foreach (['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as $day => $name)
+                                        <label class="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E4DDD3] bg-white text-sm font-medium text-[#17313F]">
+                                            <input type="checkbox" wire:model="weekdays" value="{{ $day }}" aria-label="{{ $name }}" class="rounded border-[#AFA394] text-[#0F3D3E] focus:ring-[#0F3D3E]">
+                                            {{ substr($name, 0, 3) }}
+                                        </label>
+                                    @endforeach
+                                </div>
+                                @error('weekdays') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                                @error('weekdays.*') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                            </fieldset>
+                            <div class="sm:max-w-xs">
+                                <x-input type="date" label="End date (optional)" wire:model="endsOn" />
+                                @error('endsOn') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                            </div>
+                        @endif
+                    </div>
+                @endif
 
                 <div class="rounded-2xl border border-[#CFE1D8] bg-[#F2F8F4] p-4 text-sm text-[#3C4A5B]">
                     <div class="flex items-start justify-between gap-4"><div><p class="font-semibold text-[#17313F]">Estimated visit total</p><p class="mt-1">Care ${{ number_format((int) $bookAgainQuote['family_care_amount_cents'] / 100, 2) }} + ${{ number_format((int) $bookAgainQuote['family_processing_fee_cents'] / 100, 2) }} processing fee</p></div><p class="font-display text-2xl font-semibold text-[#0F3D3E]">${{ number_format((int) $bookAgainQuote['total_charge_cents'] / 100, 2) }}</p></div>
@@ -96,29 +139,41 @@
             </div>
 
             <x-slot:footer>
+                @error('caregiver') <p role="alert" class="mb-3 text-sm text-red-600">{{ $message }}</p> @enderror
+                @if ($staffWorkspace)
+                    @error('customer_care') <p role="alert" class="mb-3 text-sm text-red-600">{{ $message }}</p> @enderror
+                @endif
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <a href="{{ route('family.requests.show', $sourceRequest->id) }}" wire:navigate class="hc-secondary-button w-full sm:w-auto">Back to visit</a>
-                    <x-button color="green" wire:click="sendOneTimeInvite" class="w-full sm:w-auto">Send one-time invite</x-button>
+                    <a href="{{ route($staffWorkspace ? 'customer-care.show' : 'family.requests.show', $sourceRequest->id) }}" wire:navigate class="hc-secondary-button w-full sm:w-auto">Back to visit</a>
+                    @if ($isWeekly)
+                        <x-button color="green" wire:click="sendWeeklyInvite" wire:loading.attr="disabled" wire:target="weekly,sendWeeklyInvite" class="w-full sm:w-auto">Send weekly invite</x-button>
+                    @elseif ($staffWorkspace)
+                        <x-button color="green" wire:click="sendOneTimeInvite" wire:loading.attr="disabled" wire:target="weekly,sendOneTimeInvite" class="w-full sm:w-auto">Send one-time invite</x-button>
+                    @else
+                        <x-button color="green" wire:click="sendOneTimeInvite" class="w-full sm:w-auto">Send one-time invite</x-button>
+                    @endif
                 </div>
             </x-slot:footer>
         </x-card>
 
         <div class="space-y-5">
-            <x-card>
-                <x-slot:header>
-                    <div>
-                        <p class="hc-brand-kicker">Recurring care</p>
-                        <h2 class="mt-1 font-display text-xl font-semibold text-[#17313F]">Set up a repeating schedule</h2>
-                    </div>
-                </x-slot:header>
+            @unless ($staffWorkspace)
+                <x-card>
+                    <x-slot:header>
+                        <div>
+                            <p class="hc-brand-kicker">Recurring care</p>
+                            <h2 class="mt-1 font-display text-xl font-semibold text-[#17313F]">Set up a repeating schedule</h2>
+                        </div>
+                    </x-slot:header>
 
-                <div class="space-y-4 text-sm leading-6 text-[#4B5B6B]">
-                    <p>
-                        Choose this when {{ $caregiverFirstName }} should come every week. You can set the days, time, start date, and end date before sending the offer.
-                    </p>
+                    <div class="space-y-4 text-sm leading-6 text-[#4B5B6B]">
+                        <p>
+                            Choose this when {{ $caregiverFirstName }} should come every week. You can set the days, time, start date, and end date before sending the offer.
+                        </p>
                         <a href="{{ route('family.care.compose', $sourceRequest->id) }}" wire:navigate class="hc-primary-button w-full">Set up recurring care</a>
-                </div>
-            </x-card>
+                    </div>
+                </x-card>
+            @endunless
 
             <x-card>
                 <x-slot:header>

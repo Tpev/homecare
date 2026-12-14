@@ -76,10 +76,11 @@
             <button type="button" wire:click="setActiveTab('support')" class="hc-secondary-button">Change or cancel this visit</button>
         @elseif ($canLeaveFamilyReview)
             <a href="#family-review-form" class="hc-primary-button">Leave a review</a>
-        @elseif ($staffWorkspace && $reviewAvailable && auth()->user()->canRecordFamilyReview())
-            <a href="{{ route('customer-care.show', ['careRequest' => $requestItem, 'panel' => 'visits', 'booking' => $booking->id]) }}#record-review-{{ $booking->id }}" class="hc-primary-button">Record family review</a>
         @elseif ($canRebookHiredCaregiver)
             <a href="{{ $this->workspaceUrl('family.requests.book_again', $requestItem->id) }}" wire:navigate class="hc-primary-button">Book {{ $hiredCaregiverFirstName }} again</a>
+        @endif
+        @if ($staffWorkspace && $reviewAvailable && auth()->user()->canRecordFamilyReview())
+            <a href="{{ route('customer-care.show', ['careRequest' => $requestItem, 'panel' => 'visits', 'booking' => $booking->id]) }}#record-review-{{ $booking->id }}" class="hc-secondary-button">Record family review</a>
         @endif
     </div>
 </section>

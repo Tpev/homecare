@@ -77,6 +77,12 @@ Removal archives the request from active staff lists. Visit, payment, conversati
 5. The request page follows the family workflow from finding caregivers through hiring. Booked visits use the same family view for hours, changes and support. The care team toolbar contains Edit, Remove, Messages, Internal notes, Prepaid hours, and Visit tools / Recurring care. Visit tools retain offline placement, actual-time recording, disputes and recurring plan pause/resume/end, schedule proposals and extra visits. Open an individual visit to use its family view. Staff actions keep the real staff author and the selected family’s payment details. Staff cannot accept family terms.
 6. Use the workspace's caregiver reply inbox and attention queue for follow-up. Opening Messages updates staff read state without marking it read for the customer. Recurring-visit conversations are grouped into the originating request.
 
+### Booking the same caregiver again
+
+On an approved, completed one-time visit, select **Book [name] again**. SDR, Customer Success and admin users can do this for a family the team manages. Check the copied details, select a future date, start time and duration, and edit the message if needed. For a weekly request, select **Repeat weekly** and include the first visit’s weekday. All selected days use the same time and duration.
+
+Sending the invitation creates a private, staff-managed request for that family. The previous visit stays unchanged. After the caregiver accepts, open the new request to review the offer and confirm the hire and payment method.
+
 ### Recording a family review
 
 In **Visit tools** or **Recurring care**, find the correct caregiver and date under **Visits & follow-up**. Customer Success and admins can select **Record family review** after hours are approved on a completed, undisputed visit. Each visit can have one family review, even if several people manage the family account.

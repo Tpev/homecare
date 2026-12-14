@@ -7,6 +7,7 @@ use App\Models\CareRecipientProfile;
 use App\Models\CareRequest;
 use App\Models\CareRequestApplication;
 use App\Models\CareRequestInvitation;
+use App\Models\User;
 use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Notifications\MarketplaceNotificationService;
 use App\Support\CaregiverPrelaunch;
@@ -18,12 +19,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
 class BookAgain extends Component
 {
+    protected const STAFF_WORKSPACE = false;
+
+    #[Locked]
     public CareRequest $sourceRequest;
+
+    #[Locked]
+    public int $originalCaregiverId;
 
     public string $visitDate = '';
 
@@ -44,23 +52,35 @@ class BookAgain extends Component
      */
     public array $durationOptions = [];
 
-    public function mount(int $careRequest): void
+    protected function familyContextUser(): User
+    {
+        return auth()->user();
+    }
+
+    protected function loadSource(int $careRequest, bool $lock = false): void
     {
         $this->sourceRequest = CareRequest::query()
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->with([
                 'family',
                 'recipient',
                 'thirdPartyContact',
                 'tasks',
-                'booking',
+                'booking' => fn ($query) => $query->when($lock, fn ($query) => $query->lockForUpdate()),
                 'applications.caregiver.caregiverProfile',
             ])
             ->findOrFail($careRequest);
 
-        abort_unless(app(FamilyAccountContext::class)->canAccessRecord(auth()->user(), $this->sourceRequest), 403);
+        $family = $this->familyContextUser();
+        abort_unless($family->role === 'family' && app(FamilyAccountContext::class)->canAccessRecord($family, $this->sourceRequest), 403);
         abort_unless($this->sourceIsEligible(), 404);
+    }
 
+    public function mount(int $careRequest): void
+    {
+        $this->loadSource($careRequest);
         $hiredApplication = $this->hiredApplication();
+        $this->originalCaregiverId = (int) $hiredApplication->caregiver_user_id;
         $caregiverName = trim((string) ($hiredApplication?->caregiver?->name ?? 'your caregiver'));
 
         if ($hiredApplication?->caregiver && ! CaregiverPrelaunch::familyCanProceedWithCaregiver(
@@ -77,7 +97,9 @@ class BookAgain extends Component
         $this->visitDate = $start->toDateString();
         $this->startTime = $start->format('H:i');
         $this->durationMinutes = (string) $this->defaultDurationMinutes();
-        $this->message = 'Hi '.$this->firstName($caregiverName).', we would like to book you again for one more visit.';
+        $this->message = 'Hi '.$this->firstName($caregiverName).(static::STAFF_WORKSPACE
+            ? ', would you be available to help again?'
+            : ', we would like to book you again for one more visit.');
 
         $attachedProfile = $this->sourceRequest->recipient?->careRecipientProfile;
         if ($attachedProfile) {
@@ -89,10 +111,26 @@ class BookAgain extends Component
 
     public function sendOneTimeInvite(): void
     {
+        $this->sendInvite();
+    }
+
+    /** @return array<string, mixed> */
+    protected function scheduleAttributes(Carbon $start, Carbon $end): array
+    {
+        return [
+            'request_type' => CareRequest::TYPE_ONE_TIME,
+            'requested_start_at' => $start,
+            'requested_end_at' => $end,
+            'time_expectations' => 'One visit on '.$start->format('M d, Y').' from '.$start->format('g:i A').' to '.$end->format('g:i A').'.',
+        ];
+    }
+
+    protected function sendInvite(): void
+    {
         $this->validate([
             'visitDate' => ['required', 'date', 'after_or_equal:today'],
             'startTime' => ['required', 'date_format:H:i'],
-            'durationMinutes' => ['required', 'integer', Rule::in(array_column($this->durationOptions, 'value'))],
+            'durationMinutes' => ['required', 'integer', Rule::in(range(60, 720, 30))],
             'message' => ['nullable', 'string', 'max:1000'],
             'useLatestCareProfile' => ['boolean'],
         ]);
@@ -104,138 +142,134 @@ class BookAgain extends Component
             ]);
         }
 
-        $duration = (int) $this->durationMinutes;
-        $end = $start->copy()->addMinutes($duration);
-        $source = $this->sourceRequest->fresh([
-            'family',
-            'recipient',
-            'thirdPartyContact',
-            'tasks',
-            'booking',
-            'applications.caregiver.caregiverProfile',
+        $schedule = $this->scheduleAttributes($start, $start->copy()->addMinutes((int) $this->durationMinutes));
+        $newRequest = DB::transaction(function () use ($schedule): CareRequest {
+            $this->loadSource($this->sourceRequest->id, lock: true);
+            $application = $this->hiredApplication();
+            $caregiver = $application->caregiver;
+            abort_unless($caregiver && $caregiver->id === $this->originalCaregiverId
+                && (int) $this->sourceRequest->booking->caregiver_user_id === $this->originalCaregiverId, 409);
+
+            if ($caregiver->role !== 'caregiver' || $caregiver->access_revoked_at) {
+                throw ValidationException::withMessages(['caregiver' => 'This caregiver is no longer available.']);
+            }
+            if (! CaregiverPrelaunch::familyCanProceedWithCaregiver($caregiver->email, $this->sourceRequest, $caregiver->id)) {
+                throw ValidationException::withMessages(['caregiver' => CaregiverPrelaunch::familyHireMessage()]);
+            }
+
+            return $this->createRebooking($application, $schedule);
+        }, 3);
+
+        if ($newRequest->wasRecentlyCreated) {
+            $this->notifyCaregiver($newRequest);
+        }
+
+        $kind = $newRequest->isRecurring() ? 'Weekly' : 'One-time';
+        session()->flash('status', $kind.' invite sent to '.$this->hiredApplication()->caregiver->name.'.');
+        $this->redirect(route(static::STAFF_WORKSPACE ? 'customer-care.show' : 'family.requests.show', $newRequest->id, false), navigate: true);
+    }
+
+    /** Called with the source request and visit locked. */
+    protected function createRebooking(CareRequestApplication $hiredApplication, array $schedule): CareRequest
+    {
+        $source = $this->sourceRequest;
+        $family = $this->familyContextUser();
+        $ownership = app(FamilyAccountContext::class)->ownershipAttributes($family);
+        $recipientName = trim((string) ($source->recipient?->full_name ?? ''));
+        $recipientName = $recipientName !== '' ? $recipientName : 'the care recipient';
+        $hourlyRate = app(MarketplacePricing::class)->hourlyRateForFamily(
+            $family,
+            (float) config('marketplace.family_estimate_hourly_rate', 30.00)
+        );
+        $agreement = app(MarketplacePricing::class)->agreementForPair(
+            (int) $ownership['family_account_id'], (int) $hiredApplication->caregiver_user_id,
+        );
+        if ($agreement) {
+            $hourlyRate = $agreement->family_care_rate_cents / 100;
+        }
+
+        $newRequest = CareRequest::query()->create([
+            ...$ownership,
+            ...$schedule,
+            'created_by_user_id' => auth()->id(),
+            'title' => ($schedule['request_type'] === CareRequest::TYPE_RECURRING ? 'Recurring' : 'One-time').' care for '.$recipientName,
+            'additional_info' => $source->additional_info,
+            'scope_of_work' => $source->scope_of_work,
+            'home_access_notes' => $source->home_access_notes,
+            'preferred_response_hours' => $source->preferred_response_hours ?: CareRequestInvitation::SLA_HOURS,
+            'status' => CareRequest::STATUS_OPEN,
+            'budget_min' => $hourlyRate,
+            'budget_max' => $hourlyRate,
+            'address_line1' => $source->address_line1,
+            'address_line2' => $source->address_line2,
+            'city' => $source->city,
+            'state' => $source->state,
+            'zip' => $source->zip,
+            'lat' => $source->lat,
+            'lng' => $source->lng,
         ]);
 
-        if (! $source) {
-            abort(404);
-        }
-
-        $this->sourceRequest = $source;
-        abort_unless($this->sourceIsEligible(), 404);
-
-        $hiredApplication = $this->hiredApplication();
-        if (! $hiredApplication?->caregiver) {
-            abort(404);
-        }
-
-        if (! CaregiverPrelaunch::familyCanProceedWithCaregiver(
-            $hiredApplication->caregiver->email,
-            $this->sourceRequest,
-            (int) $hiredApplication->caregiver_user_id,
-        )) {
-            session()->flash('status', CaregiverPrelaunch::familyHireMessage());
-
-            return;
-        }
-
-        $newRequest = DB::transaction(function () use ($hiredApplication, $start, $end): CareRequest {
-            $source = $this->sourceRequest;
-            $ownership = app(FamilyAccountContext::class)->ownershipAttributes(auth()->user());
-            $recipientName = trim((string) ($source->recipient?->full_name ?? ''));
-            $recipientName = $recipientName !== '' ? $recipientName : 'the care recipient';
-            $hourlyRate = app(MarketplacePricing::class)->hourlyRateForFamily(
-                auth()->user(),
-                (float) config('marketplace.family_estimate_hourly_rate', 30.00)
-            );
-            $agreement = app(MarketplacePricing::class)->agreementForPair(
-                (int) $ownership['family_account_id'], (int) $hiredApplication->caregiver_user_id,
-            );
-            if ($agreement) {
-                $hourlyRate = $agreement->family_care_rate_cents / 100;
-            }
-
-            $newRequest = CareRequest::query()->create([
-                ...$ownership,
-                'created_by_user_id' => auth()->id(),
-                'title' => 'One-time care for '.$recipientName,
-                'additional_info' => $source->additional_info,
-                'scope_of_work' => $source->scope_of_work,
-                'time_expectations' => 'One visit on '.$start->format('M d, Y').' from '.$start->format('g:i A').' to '.$end->format('g:i A').'.',
-                'home_access_notes' => $source->home_access_notes,
-                'preferred_response_hours' => $source->preferred_response_hours ?: CareRequestInvitation::SLA_HOURS,
-                'status' => CareRequest::STATUS_OPEN,
-                'request_type' => CareRequest::TYPE_ONE_TIME,
-                'budget_min' => $hourlyRate,
-                'budget_max' => $hourlyRate,
-                'requested_start_at' => $start,
-                'requested_end_at' => $end,
-                'address_line1' => $source->address_line1,
-                'address_line2' => $source->address_line2,
-                'city' => $source->city,
-                'state' => $source->state,
-                'zip' => $source->zip,
-                'lat' => $source->lat,
-                'lng' => $source->lng,
+        if ($source->recipient) {
+            $recipientAttributes = $source->recipient->only([
+                'recipient_is_requester',
+                'full_name',
+                'date_of_birth',
+                'gender',
+                'mobility_level',
+                'relationship_to_family',
+                'care_notes',
+                'care_recipient_profile_id',
+                'care_recipient_profile_version_id',
             ]);
-
-            if ($source->recipient) {
-                $recipientAttributes = $source->recipient->only([
-                    'recipient_is_requester',
-                    'full_name',
-                    'date_of_birth',
-                    'gender',
-                    'mobility_level',
-                    'relationship_to_family',
-                    'care_notes',
-                    'care_recipient_profile_id',
-                    'care_recipient_profile_version_id',
-                ]);
-                if ($this->useLatestCareProfile && $source->recipient->care_recipient_profile_id) {
-                    $account = app(FamilyAccountContext::class)->account(auth()->user());
-                    $profile = CareRecipientProfile::query()
-                        ->forFamilyAccount($account)
-                        ->where('status', CareRecipientProfile::STATUS_READY)
-                        ->whereNotNull('latest_ready_version_id')
-                        ->findOrFail($source->recipient->care_recipient_profile_id);
-                    $recipientAttributes['care_recipient_profile_version_id'] = $profile->latest_ready_version_id;
-                }
-                $newRequest->recipient()->create($recipientAttributes);
+            if ($this->useLatestCareProfile && $source->recipient->care_recipient_profile_id) {
+                $account = app(FamilyAccountContext::class)->account($family);
+                $profile = CareRecipientProfile::query()
+                    ->forFamilyAccount($account)
+                    ->where('status', CareRecipientProfile::STATUS_READY)
+                    ->whereNotNull('latest_ready_version_id')
+                    ->findOrFail($source->recipient->care_recipient_profile_id);
+                $recipientAttributes['care_recipient_profile_version_id'] = $profile->latest_ready_version_id;
             }
+            $newRequest->recipient()->create($recipientAttributes);
+        }
 
-            if ($source->thirdPartyContact) {
-                $newRequest->thirdPartyContact()->create($source->thirdPartyContact->only([
-                    'full_name',
-                    'relationship_to_recipient',
-                    'phone',
-                    'email',
-                ]));
-            }
+        if ($source->thirdPartyContact) {
+            $newRequest->thirdPartyContact()->create($source->thirdPartyContact->only([
+                'full_name',
+                'relationship_to_recipient',
+                'phone',
+                'email',
+            ]));
+        }
 
-            $taskPayload = $source->tasks
-                ->mapWithKeys(fn ($task) => [$task->id => ['task_note' => $task->pivot?->task_note]])
-                ->all();
-            $newRequest->tasks()->sync($taskPayload);
+        $taskPayload = $source->tasks
+            ->mapWithKeys(fn ($task) => [$task->id => ['task_note' => $task->pivot?->task_note]])
+            ->all();
+        $newRequest->tasks()->sync($taskPayload);
 
-            app(\App\Services\Screening\CaregiverWorkEligibility::class)->assertUserCanStartNewWork((int) $hiredApplication->caregiver_user_id);
-            CareRequestInvitation::query()->create([
-                'care_request_id' => $newRequest->id,
-                ...$ownership,
-                'invited_by_user_id' => auth()->id(),
-                'caregiver_user_id' => $hiredApplication->caregiver_user_id,
-                'status' => CareRequestInvitation::STATUS_PENDING,
-                'message' => trim($this->message) ?: 'We would like to book you again for one more visit.',
-                'expires_at' => CareRequestInvitation::expirationFor($newRequest),
-            ]);
+        app(\App\Services\Screening\CaregiverWorkEligibility::class)->assertUserCanStartNewWork((int) $hiredApplication->caregiver_user_id);
+        CareRequestInvitation::query()->create([
+            'care_request_id' => $newRequest->id,
+            ...$ownership,
+            'invited_by_user_id' => auth()->id(),
+            'caregiver_user_id' => $hiredApplication->caregiver_user_id,
+            'status' => CareRequestInvitation::STATUS_PENDING,
+            'message' => trim($this->message) ?: 'We would like to book you again.',
+            'expires_at' => CareRequestInvitation::expirationFor($newRequest),
+        ]);
 
-            return $newRequest;
-        });
+        return $newRequest;
+    }
 
+    private function notifyCaregiver(CareRequest $newRequest): void
+    {
         $invitation = $newRequest->invitations()->latest('id')->first();
-        $caregiver = $hiredApplication->caregiver;
+        $caregiver = $this->hiredApplication()->caregiver;
 
         app(MarketplaceNotificationService::class)->notify(
             recipients: $caregiver,
             eventKey: MarketplaceEvent::INVITATION_RECEIVED,
-            title: auth()->user()->name.' wants to book you again',
+            title: $this->familyContextUser()->name.' wants to book you again',
             body: 'Review the new date, time, location, and care details before you respond.',
             url: route('caregiver.invitations.index'),
             payload: ['care_request_id' => $newRequest->id],
@@ -247,9 +281,6 @@ class BookAgain extends Component
             'source_request_id' => $this->sourceRequest->id,
             'caregiver_user_id' => $caregiver->id,
         ]);
-
-        session()->flash('status', 'One-time invite sent to '.$caregiver->name.'.');
-        $this->redirect(route('family.requests.show', $newRequest->id, false), navigate: true);
     }
 
     public function render()
@@ -257,6 +288,7 @@ class BookAgain extends Component
         $hiredApplication = $this->hiredApplication();
 
         return view('livewire.family.book-again', [
+            'staffWorkspace' => static::STAFF_WORKSPACE,
             'hiredApplication' => $hiredApplication,
             'bookAgainQuote' => app(MarketplacePricing::class)->quoteForPair(
                 (int) $this->sourceRequest->family_account_id,
@@ -268,7 +300,7 @@ class BookAgain extends Component
         ]);
     }
 
-    private function sourceIsEligible(): bool
+    protected function sourceIsEligible(): bool
     {
         if ($this->sourceRequest->care_plan_id) {
             return false;
@@ -278,7 +310,8 @@ class BookAgain extends Component
         $application = $this->hiredApplication();
 
         return $booking
-            && $application
+            && $application?->caregiver
+            && (int) $application->caregiver_user_id === (int) $booking->caregiver_user_id
             && in_array((string) $booking->status, [
                 CareBooking::STATUS_COMPLETED,
                 CareBooking::STATUS_REVIEWED,

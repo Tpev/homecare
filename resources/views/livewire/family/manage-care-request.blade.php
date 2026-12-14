@@ -267,7 +267,8 @@
             && ! $requestItem->care_plan_id
             && $booking
             && $hiredApplication
-            && ! in_array($booking->status, [\App\Models\CareBooking::STATUS_CANCELLED, \App\Models\CareBooking::STATUS_DISPUTED], true)
+            && in_array($booking->status, [\App\Models\CareBooking::STATUS_COMPLETED, \App\Models\CareBooking::STATUS_REVIEWED], true)
+            && (! $staffWorkspace || ($booking->family_confirmed_at && $booking->dispute_status !== 'open'))
             && ($booking->family_confirmed_at || $booking->status === \App\Models\CareBooking::STATUS_REVIEWED);
         $visitPanelEyebrow = match ((string) ($booking?->status ?? '')) {
             \App\Models\CareBooking::STATUS_COMPLETED,

@@ -97,6 +97,7 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
         return match ($name) {
             'family.requests.index', 'family.care.index', 'family.billing.show' => route('customer-care.customer', $this->requestItem->family_user_id),
             'family.requests.create' => route('customer-care.create', $this->requestItem->family_user_id),
+            'family.requests.book_again' => route('customer-care.book-again', $this->requestItem->id),
             'family.care.journey' => route('customer-care.show', ['careRequest' => $this->requestItem->id, 'panel' => 'activity']),
             'messages.show' => route('customer-care.show', ['careRequest' => $this->requestItem->id, 'panel' => 'messages', 'conversation' => $parameters]),
             'family.care.show', 'family.shared-care.show' => route('customer-care.show', ['careRequest' => $this->requestItem->carePlan?->source_care_request_id ?: $this->requestItem->id, 'panel' => 'visits']),
@@ -261,7 +262,7 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
     public function rebookHiredCaregiver(): void
     {
         $this->authorizeWorkspace();
-        $this->redirect(route('customer-care.create', $this->requestItem->family_user_id), navigate: true);
+        $this->redirect($this->workspaceUrl('family.requests.book_again'), navigate: true);
     }
 
     public function startConversation(int $applicationId): void
