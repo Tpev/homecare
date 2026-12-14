@@ -12,12 +12,12 @@ use App\Models\CareRequest;
 use App\Models\CareRequestApplication;
 use App\Models\CareRequestConversation;
 use App\Models\CareRequestInvitation;
-use App\Models\CareReview;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Services\AiSupport\AiSupportPreparationService;
 use App\Services\Booking\BookingTrustService;
 use App\Services\Booking\CareBookingTimeCorrectionService;
+use App\Services\Booking\FamilyReviewService;
 use App\Services\CareRecipientProfiles\CareRecipientProfilePresenter;
 use App\Services\CareRequests\CareRequestLifecycleService;
 use App\Services\FamilyAccounts\FamilyAccountContext;
@@ -1030,8 +1030,10 @@ class ManageCareRequest extends Component
 
     public function submitReview(): void
     {
+        $this->authorizeWorkspace();
         $booking = $this->requestItem->booking;
-        if (! $booking || ! in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true)) {
+        if (! $booking || ! in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true)
+            || $booking->dispute_status === 'open' || $booking->familyReviewForCaregiver()) {
             return;
         }
 
@@ -1048,67 +1050,14 @@ class ManageCareRequest extends Component
 
                 return;
             }
-        }
 
-        CareReview::query()->updateOrCreate(
-            [
-                'care_booking_id' => $booking->id,
-                'reviewer_user_id' => auth()->id(),
-            ],
-            [
-                'care_request_id' => $this->requestItem->id,
-                'reviewee_user_id' => $booking->caregiver_user_id,
-                'rating' => $this->reviewRating,
-                'comment' => trim($this->reviewComment) ?: null,
-            ]
-        );
-
-        $caregiverProfile = $booking->caregiver?->caregiverProfile;
-        if ($caregiverProfile) {
-            $avg = CareReview::query()
-                ->where('reviewee_user_id', $booking->caregiver_user_id)
-                ->avg('rating');
-            $count = CareReview::query()
-                ->where('reviewee_user_id', $booking->caregiver_user_id)
-                ->count();
-
-            $caregiverProfile->update([
-                'average_rating' => round((float) $avg, 2),
-                'reviews_count' => $count,
+            $booking->update([
+                'family_confirmed_at' => now(),
+                'family_confirmed_by_user_id' => auth()->id(),
             ]);
         }
 
-        $booking->update([
-            'status' => CareBooking::STATUS_REVIEWED,
-            'reviewed_at' => now(),
-            'family_confirmed_at' => $booking->family_confirmed_at ?: now(),
-            'family_confirmed_by_user_id' => $booking->family_confirmed_by_user_id ?: auth()->id(),
-        ]);
-
-        app(BookingTrustService::class)->recordEvent(
-            $booking,
-            auth()->id(),
-            'family',
-            'review_submitted_by_family',
-            ['rating' => $this->reviewRating]
-        );
-
-        if ($booking->caregiver) {
-            app(MarketplaceNotificationService::class)->notify(
-                recipients: $booking->caregiver,
-                eventKey: MarketplaceEvent::REVIEW_RECEIVED,
-                title: 'You received a new review',
-                body: auth()->user()->name.' left feedback after visit #'.$booking->id.'.',
-                url: route('care-requests.apply', $this->requestItem->id),
-                payload: ['care_booking_id' => $booking->id, 'rating' => $this->reviewRating],
-                subject: $booking
-            );
-        }
-
-        FunnelTracker::track('care_review_submitted', auth()->user(), $booking, [
-            'rating' => $this->reviewRating,
-        ]);
-        app(BookingTrustService::class)->recomputeReliabilityForBooking($booking);
+        app(FamilyReviewService::class)->submit($booking, auth()->user(), $this->reviewRating, $this->reviewComment);
 
         $this->reset(['reviewRating', 'reviewComment']);
         $this->refreshRequestItem(preferLifecyclePrimary: true);

@@ -358,7 +358,7 @@ class RegularCareShow extends Component
                 'careRequest:id,care_assistance_pricing_agreement_id,title,address_line1,address_line2,city,state,zip',
                 'caregiver:id,name', 'payment', 'latestTimeCorrection',
                 'changeRequests' => fn ($query) => $query->where('status', CareBookingChangeRequest::STATUS_PENDING),
-                'reviews' => fn ($query) => $query->where('reviewer_user_id', auth()->id()),
+                'reviews',
             ]);
     }
 
@@ -376,7 +376,7 @@ class RegularCareShow extends Component
                 ->orWhere(fn (Builder $completed) => $completed
                     ->whereIn('status', [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED])
                     ->where(fn (Builder $review) => $review->whereNull('family_confirmed_at')
-                        ->orWhereDoesntHave('reviews', fn (Builder $reviews) => $reviews->where('reviewer_user_id', auth()->id()))))
+                        ->orWhereDoesntHave('reviews', fn (Builder $reviews) => $reviews->whereColumn('care_reviews.reviewee_user_id', 'care_bookings.caregiver_user_id'))))
                 ->orWhereHas('payment', fn (Builder $payment) => $payment->whereIn('status', CareBookingPayment::FAMILY_ACTION_REQUIRED_STATUSES))
                 ->orWhereHas('latestTimeCorrection', fn (Builder $correction) => $correction->whereIn('status', CareBookingTimeCorrection::activeStatuses()))
                 ->orWhereHas('changeRequests', fn (Builder $change) => $change->where('status', CareBookingChangeRequest::STATUS_PENDING))
@@ -430,7 +430,7 @@ class RegularCareShow extends Component
             $needsReply = $booking->changeRequests->contains(fn ($change) => (int) $change->requester_user_id === (int) $booking->caregiver_user_id);
             $items[] = ['label' => $needsReply ? 'Visit change needs your reply' : 'Waiting for a visit-change response', 'action' => 'View visit change', 'tab' => 'shift'];
         }
-        if ($items === [] && in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true) && $booking->family_confirmed_at && $booking->reviews->isEmpty()) {
+        if ($items === [] && $booking->isEligibleForFamilyReview() && ! $booking->familyReviewForCaregiver()) {
             $items[] = ['label' => 'Caregiver review available', 'action' => 'Leave a review', 'tab' => 'shift', 'optional' => true];
         }
 

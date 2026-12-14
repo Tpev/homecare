@@ -244,6 +244,19 @@ class CareBooking extends Model
         return $this->hasMany(CareReview::class);
     }
 
+    public function isEligibleForFamilyReview(): bool
+    {
+        return in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_REVIEWED], true)
+            && $this->family_confirmed_at !== null
+            && $this->dispute_status !== 'open';
+    }
+
+    public function familyReviewForCaregiver(): ?CareReview
+    {
+        // A shared family account can have more than one person managing this visit.
+        return $this->reviews->firstWhere('reviewee_user_id', $this->caregiver_user_id);
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(CareBookingEvent::class)->orderByDesc('happened_at');

@@ -58,7 +58,7 @@
                         @endphp
                         <p class="mt-2 text-lg font-semibold text-[#17313F]">${{ number_format((float) $viewerRate, 2) }}/hr{{ $viewerAgreement ? ' total · your agreed rate' : '' }}</p>
                         <x-care-assistance-badge :active="$viewerAgreement?->program === \App\Models\CarePricingAgreement::CARE_ASSISTANCE" />
-                        <p class="text-sm text-[#607080] mt-1"><span aria-hidden="true">&#9733;</span> {{ number_format((float) $caregiver->average_rating, 1) }} ({{ $caregiver->reviews_count }} reviews)</p>
+                        <p class="text-sm text-[#607080] mt-1"><span aria-hidden="true">&#9733;</span> {{ number_format((float) $caregiver->average_rating, 1) }} ({{ $caregiver->reviews_count }} {{ (int) $caregiver->reviews_count === 1 ? 'review' : 'reviews' }})</p>
                         <p class="text-xs text-[#7B8794] mt-1">Reliability score: {{ number_format((float) $caregiver->reliability_score, 0) }}%</p>
 
                         <div class="mt-3 flex flex-wrap justify-center gap-2">

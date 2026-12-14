@@ -209,7 +209,7 @@ class ManageCareRequest extends \App\Livewire\Family\ManageCareRequest
 
     public function submitReview(): void
     {
-        throw ValidationException::withMessages(['customer_care' => 'Use internal notes for team feedback. Customer reviews belong to the family.']);
+        throw ValidationException::withMessages(['customer_care' => 'Use Record family review on an approved visit to enter feedback the family agreed to share.']);
     }
 
     public function submitChangeRequest(): void

@@ -14,7 +14,7 @@
         $pricing = app(\App\Support\MarketplacePricing::class);
         $booking = $existingApplication?->booking;
         $caregiverReview = $booking?->reviews?->firstWhere('reviewer_user_id', (int) auth()->id());
-        $familyReview = $booking?->reviews?->firstWhere('reviewer_user_id', (int) ($booking?->family_user_id ?? 0));
+        $familyReview = $booking?->familyReviewForCaregiver();
         $canLeaveReview = $booking
             && in_array($booking->status, [\App\Models\CareBooking::STATUS_COMPLETED, \App\Models\CareBooking::STATUS_REVIEWED], true)
             && ! $caregiverReview;

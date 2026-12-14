@@ -23,6 +23,7 @@ use App\Models\SupportTicketMessage;
 use App\Models\User;
 use App\Services\Booking\BookingTrustService;
 use App\Services\Booking\CareBookingTimeCorrectionService;
+use App\Services\Booking\FamilyReviewService;
 use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Marketplace\CareRequestHiringService;
 use App\Services\Marketplace\CareRequestInvitationService;
@@ -682,6 +683,11 @@ class FamilyCareOperationsActionService
             }
             if (! $booking->family_confirmed_at) {
                 $this->offerRead($actor, $ticket, 'First review and approve the submitted hours and payment for this visit. Then return to leave your caregiver review. A review does not approve hours or charge your card.', $intentId, 'family.request.timesheet', $booking->careRequest);
+
+                return true;
+            }
+            if ($booking->familyReviewForCaregiver()) {
+                $this->automatedMessage($ticket, 'This visit already has a family review.');
 
                 return true;
             }
@@ -1664,27 +1670,9 @@ class FamilyCareOperationsActionService
         if (! $booking->family_confirmed_at) {
             throw ValidationException::withMessages(['confirmation' => 'Approve the submitted hours and payment for this visit first, then review a fresh caregiver review recap.']);
         }
-        $review = CareReview::query()->updateOrCreate(
-            ['care_booking_id' => $booking->id, 'reviewer_user_id' => $actor->id],
-            [
-                'care_request_id' => $booking->care_request_id,
-                'reviewee_user_id' => $booking->caregiver_user_id,
-                'rating' => $rating,
-                'comment' => filled($preview['comment'] ?? null) ? trim((string) $preview['comment']) : null,
-            ],
+        $review = app(FamilyReviewService::class)->submit(
+            $booking, $actor, $rating, $preview['comment'] ?? null, 'ai_support_confirmed',
         );
-        $profile = $booking->caregiver?->caregiverProfile;
-        if ($profile) {
-            $profile->update([
-                'average_rating' => round((float) CareReview::query()->where('reviewee_user_id', $booking->caregiver_user_id)->avg('rating'), 2),
-                'reviews_count' => CareReview::query()->where('reviewee_user_id', $booking->caregiver_user_id)->count(),
-            ]);
-        }
-        $booking->update([
-            'status' => CareBooking::STATUS_REVIEWED, 'reviewed_at' => now(),
-        ]);
-        $this->trust->recordEvent($booking, $actor->id, 'family', 'review_submitted_by_family', ['rating' => $rating, 'source' => 'ai_support_confirmed']);
-        $this->trust->recomputeReliabilityForBooking($booking);
 
         return $this->receipt('care_review_submitted_verified', 'care_review', (int) $review->id, 'care-review-'.$review->id.'-'.$rating.'-stars');
     }

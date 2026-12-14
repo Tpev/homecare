@@ -155,7 +155,7 @@ class CustomerCareController extends Controller
         $bookings = CareBooking::where(fn ($q) => $q->where('care_request_id', $careRequest->id)
             ->orWhereHas('carePlan', fn ($plan) => $plan->forSourceRequest($careRequest)))
             ->when($http->integer('booking') > 0, fn ($q) => $q->whereKey($http->integer('booking')))
-            ->with(['caregiver', 'careHourFunding', 'careHourSettlement', 'timeCorrections', 'changeRequests'])->orderBy('scheduled_start_at')->paginate(20)->withQueryString();
+            ->with(['caregiver', 'careHourFunding', 'careHourSettlement', 'timeCorrections', 'changeRequests', 'reviews'])->orderBy('scheduled_start_at')->paginate(20)->withQueryString();
         $conversations = \App\Models\CareRequestConversation::whereHas('careRequest', fn ($q) => $q->whereKey($careRequest->id)
             ->orWhereHas('carePlan', fn ($plan) => $plan->forSourceRequest($careRequest)))
             ->with(['caregiver', 'messages.sender'])->orderByDesc('last_message_at')->get();
@@ -206,6 +206,7 @@ class CustomerCareController extends Controller
                     'note' => $care->note($actor, $careRequest, $reason),
                     'message' => $care->message($actor, $careRequest, (int) $http->input('caregiver_id'), (string) $http->input('body'), $http->filled('conversation_id') ? (int) $http->input('conversation_id') : null),
                     'recruit' => $recruitment->enqueue($actor, $careRequest, (array) $http->input('caregiver_ids', [])),
+                    'record_family_review' => $care->recordFamilyReview($actor, $careRequest, $http->only('booking_id', 'rating', 'comment', 'channel', 'consent')),
                     'visit' => $care->visit($actor, $careRequest, (int) $http->input('booking_id'), (string) $http->input('visit_action'), $http->all()),
                     'plan' => $care->plan($actor, $careRequest, (string) $http->input('plan_action'), $reason, $http->all()),
                     'change' => $care->change($actor, $careRequest, (int) $http->input('booking_id'), (int) $http->input('change_id'), (string) $http->input('decision'), $reason),
@@ -217,6 +218,18 @@ class CustomerCareController extends Controller
             return back()->withErrors(['payment' => $exception->userMessage]);
         }
 
+        if ($action === 'record_family_review') {
+            $parameters = ['careRequest' => $careRequest, 'panel' => 'visits'];
+            if ($http->integer('booking') === $http->integer('booking_id')) {
+                $parameters['booking'] = $http->integer('booking_id');
+            } elseif ($http->integer('page') > 1) {
+                $parameters['page'] = $http->integer('page');
+            }
+
+            return redirect()->route('customer-care.show', $parameters)
+                ->withFragment('visit-'.$http->integer('booking_id'))
+                ->with('status', 'Family review saved. The caregiver can now see it on this visit.');
+        }
         if ($action === 'end_and_remove') {
             return redirect()->route('customer-care.customer', $careRequest->family_user_id)
                 ->with('status', 'Care ended and request removed. Recorded care, payments and outstanding reviews are preserved in Archived requests.');

@@ -11,6 +11,7 @@ use App\Models\CareRequestMessage;
 use App\Models\FamilyAccount;
 use App\Models\User;
 use App\Services\Booking\BookingTrustService;
+use App\Services\Booking\FamilyReviewService;
 use App\Services\CareHours\CareHourIdentityService;
 use App\Services\CareHours\PrepaidBookingFundingService;
 use App\Services\CareHours\PrepaidBookingSettlementService;
@@ -245,6 +246,41 @@ class ManagedCareService
                 url: route('messages.show', $conversation->id), payload: ['conversation_id' => $conversation->id],
                 subject: $conversation, dedupeKey: 'staff-message:'.$message->id));
         });
+    }
+
+    public function recordFamilyReview(User $actor, CareRequest $request, array $input): void
+    {
+        DB::transaction(function () use ($actor, $request, $input): void {
+            $request = $this->locked($actor, $request);
+            abort_unless($actor->fresh()?->canRecordFamilyReview(), 403);
+            $data = Validator::make($input, [
+                'booking_id' => ['required', 'integer', 'min:1'],
+                'rating' => ['required', 'integer', 'between:1,5'],
+                'comment' => ['nullable', 'string', 'max:1500'],
+                'channel' => ['required', 'string', Rule::in(['phone', 'text', 'email'])],
+                'consent' => ['accepted'],
+            ], [
+                'rating.required' => 'Select the star rating the family gave.',
+                'channel.required' => 'Choose how the family shared their feedback.',
+                'consent.accepted' => 'Confirm the family gave this feedback and agreed to share it.',
+            ])->validate();
+
+            $booking = $this->booking($request, (int) $data['booking_id'], true);
+            abort_unless((int) $booking->family_user_id === (int) $request->family_user_id
+                && (int) $booking->family_account_id === (int) $request->family_account_id, 404);
+            $review = app(FamilyReviewService::class)->submit(
+                $booking, $booking->family, (int) $data['rating'], $data['comment'] ?? null,
+            );
+            $this->audit($actor, $request, 'family_review_recorded',
+                'Visit #'.$booking->id.' · Family confirmed sharing their feedback by '.$data['channel'].'.', [
+                    'booking_id' => $booking->id,
+                    'review_id' => $review->id,
+                    'family_user_id' => $booking->family_user_id,
+                    'caregiver_user_id' => $booking->caregiver_user_id,
+                    'channel' => $data['channel'],
+                    'consent' => true,
+                ]);
+        }, 3);
     }
 
     public function visit(User $actor, CareRequest $request, int $bookingId, string $action, array $input): void

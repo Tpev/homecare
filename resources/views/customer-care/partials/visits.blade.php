@@ -60,12 +60,16 @@
                     $actions = [];
                     if ($booking->status === 'scheduled') $actions += ['reschedule' => 'Reschedule', 'cancel' => 'Cancel visit'];
                     if (in_array($booking->status, ['scheduled', 'in_progress', 'paused'])) $actions['complete'] = 'Record completed care';
-                    if (in_array($booking->status, ['completed', 'reviewed'])) $actions += ['approve' => 'Approve hours', 'dispute' => 'Open dispute'];
+                    if (in_array($booking->status, ['completed', 'reviewed'])) {
+                        if (! $booking->family_confirmed_at || $booking->careHourSettlement?->card_minutes > 0) $actions['approve'] = 'Approve hours';
+                        $actions['dispute'] = 'Open dispute';
+                    }
                     if ($booking->dispute_status === 'open') $actions['resolve_dispute'] = 'Resolve dispute';
                     if ($booking->status !== 'cancelled') $actions['coverage'] = 'Refresh coverage';
                     $selectedAction = (int) old('booking_id') === $booking->id && old('action') === 'visit' ? old('visit_action', '') : '';
+                    $familyReview = $booking->familyReviewForCaregiver();
                 @endphp
-                <article id="visit-{{ $booking->id }}" class="rounded-2xl border border-[#E3D6C5] p-4 sm:p-5" x-data="{ visitAction: @js($selectedAction) }">
+                <article id="visit-{{ $booking->id }}" class="scroll-mt-24 rounded-2xl border border-[#E3D6C5] p-4 sm:p-5" x-data="{ visitAction: @js($selectedAction) }">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div><p class="hc-care-eyebrow">Visit #{{ $booking->id }}</p><h3 class="mt-1 text-lg font-semibold">{{ $booking->scheduled_start_at?->format('D, M j · g:i A') }} – {{ $booking->scheduled_end_at?->format('g:i A') }}</h3><p class="hc-care-subtitle">{{ $booking->caregiver?->name }}</p></div>
                         <div class="flex flex-wrap items-center gap-3">
@@ -89,8 +93,23 @@
                     @if($booking->careHourSettlement && ($booking->careHourSettlement->card_minutes > 0 || in_array($booking->careHourSettlement->status, ['payment_attention', 'funding_on_hold', 'reconciliation_pending'])))
                         <p class="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{{ ucfirst(str_replace('_', ' ', $booking->careHourSettlement->status)) }}. @if($booking->careHourSettlement->card_minutes > 0){{ $booking->careHourSettlement->card_minutes }} minutes need coverage. Add prepaid hours, then approve again.@endif</p>
                     @endif
+                    @if($familyReview)
+                        <div class="mt-4 rounded-xl bg-[#F3F7F3] p-4 text-sm text-hc-ink">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-semibold">Family review</span>
+                                <span class="tracking-wider text-amber-600" aria-hidden="true">{{ str_repeat('★', $familyReview->rating) }}{{ str_repeat('☆', 5 - $familyReview->rating) }}</span>
+                                <span>{{ $familyReview->rating }}/5</span>
+                            </div>
+                            @if(filled($familyReview->comment))
+                                <p class="mt-2 whitespace-pre-line break-words leading-6">{{ $familyReview->comment }}</p>
+                            @endif
+                        </div>
+                    @endif
                     @if($actions && ! $careRequest->staff_archived_at && $careRequest->staff_managed)
                         <div class="mt-4 flex flex-wrap gap-2" aria-label="Actions for visit {{ $booking->id }}">
+                            @if(! $familyReview && $booking->isEligibleForFamilyReview() && auth()->user()->canRecordFamilyReview())
+                                @include('customer-care.partials.record-family-review')
+                            @endif
                             @foreach($actions as $value => $label)<button type="button" class="{{ in_array($value, ['approve', 'complete']) ? 'hc-primary-button' : 'hc-secondary-button' }}" @click="visitAction = visitAction === @js($value) ? '' : @js($value)" :aria-expanded="visitAction === @js($value)" aria-controls="visit-form-{{ $booking->id }}">{{ $label }}</button>@endforeach
                         </div>
                         <form id="visit-form-{{ $booking->id }}" method="POST" action="{{ route('customer-care.action', $careRequest) }}" class="hc-care-soft mt-5 space-y-4 p-4 sm:p-5" x-cloak x-show="visitAction !== ''">

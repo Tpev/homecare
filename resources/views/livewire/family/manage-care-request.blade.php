@@ -26,7 +26,7 @@
         <x-alert color="red">{{ $errors->first('billing') }}</x-alert>
     @endif
 
-    @if (session('status'))
+    @if (session('status') && ! ($staffWorkspace && request('panel') === 'visits'))
         <x-alert color="green">{{ session('status') }}</x-alert>
     @endif
 
@@ -80,7 +80,7 @@
         $serviceMapOpenUrl = $serviceAddress !== ''
             ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($serviceAddress)
             : null;
-        $familyReview = $booking?->reviews?->firstWhere('reviewer_user_id', (int) auth()->id());
+        $familyReview = $booking?->familyReviewForCaregiver();
         $caregiverReview = $booking?->reviews?->firstWhere('reviewer_user_id', (int) ($booking?->caregiver_user_id ?? 0));
         $latestTimeCorrection = $booking?->timeCorrections?->first();
         $paymentTimeCorrection = $latestTimeCorrection?->status === \App\Models\CareBookingTimeCorrection::STATUS_PAYMENT_ACTION_REQUIRED
@@ -102,10 +102,8 @@
             && in_array($booking->status, [\App\Models\CareBooking::STATUS_COMPLETED, \App\Models\CareBooking::STATUS_REVIEWED], true)
             && ! $booking->family_confirmed_at
             && ! $hasActiveTimeCorrection;
-        $canLeaveFamilyReview = ! $staffWorkspace && $booking
-            && in_array($booking->status, [\App\Models\CareBooking::STATUS_COMPLETED, \App\Models\CareBooking::STATUS_REVIEWED], true)
-            && $booking->family_confirmed_at
-            && ! $familyReview;
+        $reviewAvailable = $booking?->isEligibleForFamilyReview() && ! $familyReview;
+        $canLeaveFamilyReview = ! $staffWorkspace && $reviewAvailable;
         $workedMinutes = (int) ($booking?->worked_minutes ?? 0);
         $workedLabel = sprintf('%dh %02dm', intdiv($workedMinutes, 60), $workedMinutes % 60);
         $profileRate = (float) ($hiredApplication?->caregiver?->caregiverProfile?->resolvePlatformHourlyRate() ?? 0);
@@ -957,7 +955,7 @@
                                 <div class="mt-3 grid grid-cols-1 gap-3 {{ $caregiverReview ? 'lg:grid-cols-2' : '' }}">
                                     @if ($familyReview)
                                         <div class="rounded-xl border border-[#E4DDD3] bg-[#FFFCF8] px-3 py-3">
-                                            <p class="font-semibold text-[#23483F]">Your review</p>
+                                            <p class="font-semibold text-[#23483F]">{{ $staffWorkspace ? 'Family review' : 'Your review' }}</p>
                                             <div class="mt-2 flex items-center gap-1">
                                                 @for ($star = 1; $star <= 5; $star++)
                                                     <svg viewBox="0 0 20 20" class="h-5 w-5 {{ ((int) ($familyReview?->rating ?? 0)) >= $star ? 'text-amber-400' : 'text-[#D7DEE6]' }}" fill="currentColor" aria-hidden="true">
@@ -1112,6 +1110,7 @@
                     </x-slot:header>
 
                     <div class="space-y-4">
+                        @error('review') <p role="alert" class="text-sm text-red-600">{{ $message }}</p> @enderror
                         <div>
                             <p class="text-sm font-medium text-[#324457]">Rating</p>
                             <div class="mt-2 flex items-center gap-1">
