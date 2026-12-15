@@ -19,7 +19,7 @@ final class AdminCareRequestUpcomingPaginator
             ->setEagerLoads([])
             ->with(AdminCareRequestSchedule::relations())
             ->select([
-                'id', 'care_plan_id', 'request_type', 'status',
+                'id', 'care_plan_id', 'care_arrangement_id', 'request_type', 'status',
                 'requested_start_at', 'requested_end_at',
                 'recurring_days', 'recurring_start_time', 'recurring_end_time',
                 'recurring_schedule', 'recurring_starts_on', 'recurring_ends_on',

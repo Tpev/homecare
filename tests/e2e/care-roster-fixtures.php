@@ -62,7 +62,7 @@ Http::fake(['api.openai.test/*' => function ($request) {
 }]);
 $app->instance(TwilioSmsClient::class, new class extends TwilioSmsClient
 {
-    public function sendMessage(string $to, string $body, ?string $from = null, ?string $statusCallbackUrl = null): array
+    public function sendMessage(string $to, string $body, ?string $from = null, ?string $statusCallbackUrl = null, array $mediaUrls = []): array
     {
         return ['sid' => 'SMsynthetic'.Str::random(20), 'status' => 'queued'];
     }

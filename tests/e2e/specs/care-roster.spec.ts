@@ -13,6 +13,7 @@ test('CS generates, edits, reviews and approves only selected roster outreach', 
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(page).not.toHaveURL(/\/login$/);
     await page.goto('/admin/customer-care');
+    await page.getByLabel('More tools', { exact: true }).click();
     await page.getByRole('link', { name: 'Build caregiver roster', exact: true }).click();
     await page.waitForFunction(() => (window as any).Livewire?.all().some((component: any) => component.name === 'customer-care.caregiver-roster-workspace'));
     await page.getByLabel('Customer and request').selectOption({ label: `Roster Family ${testInfo.project.name} · #${testInfo.project.name === 'desktop' ? '1' : '2'} · Bathing assistance ${testInfo.project.name}` });

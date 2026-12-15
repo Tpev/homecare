@@ -158,7 +158,7 @@ class CaregiverDistanceFilterTest extends TestCase
         $request->update(['staff_managed' => false]);
         $far = $this->caregiver('Distant caregiver', '28202');
         Livewire::actingAs($family)->test(\App\Livewire\Family\ManageCareRequest::class, ['careRequest' => $request->id])
-            ->call('setCaregiverView', 'search')->assertSee($far->name)
+            ->call('setCaregiverView', 'search')->assertSee('Distant C.')->assertDontSee($far->name)
             ->assertDontSee('Distance from care location')->assertDontSee('Approximate straight-line miles');
     }
 

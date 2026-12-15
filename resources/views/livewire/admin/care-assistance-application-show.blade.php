@@ -30,7 +30,7 @@
                     <a class="inline-block font-semibold underline" href="{{ route('customer-care.customer', $application->familyAccount->owner_user_id) }}#care-assistance">Manage Care Assistance on the customer account</a>
                 @else
                     <p class="text-sm">Approved, but account pricing is not active yet. Find or prepare the customer's account, open Care Assistance, and select application #{{ $application->id }}.</p>
-                    <a class="inline-block font-semibold underline" href="{{ route('customer-care.index', ['search' => $application->email]) }}">Find the customer account</a>
+                    <a class="inline-block font-semibold underline" href="{{ route('customer-care.index', ['family' => $application->email]) }}">Find the customer account</a>
                 @endif
             </section>
         @endif

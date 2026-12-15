@@ -594,7 +594,7 @@ new class extends Component
                 </a>
             </div>
 
-            <div class="hidden min-w-0 flex-1 items-center gap-2 lg:flex {{ $isAdmin ? 'lg:ml-6 lg:mr-36 xl:mr-72' : 'lg:ml-8 lg:mr-72' }}">
+            <div class="hidden min-w-0 flex-1 items-center gap-2 lg:flex {{ $isAdmin ? 'lg:ml-6 lg:mr-36 xl:mr-72' : 'lg:ml-8 lg:mr-72' }}" @if($isCustomerSuccess) data-customer-success-nav @endif>
                 @if ($isContentTeam && ! $isAdmin)
                     <div class="relative" x-data="{ open: false }">
                         <button type="button" @click="open = !open" class="inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-semibold transition {{ request()->routeIs('admin.content.*') ? 'bg-[#23483F] text-[#FFFBF4]' : 'text-[#547067] hover:bg-[#F8F0E2] hover:text-[#23483F]' }}">

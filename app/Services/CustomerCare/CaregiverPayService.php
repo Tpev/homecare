@@ -3,12 +3,14 @@
 namespace App\Services\CustomerCare;
 
 use App\Models\CareBooking;
+use App\Models\CarePricingAgreement;
 use App\Models\CareRequest;
 use App\Models\ContinuousCoverageShift;
 use App\Models\User;
 use App\Support\CaregiverCompensation;
 use App\Support\MarketplacePricing;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -54,6 +56,48 @@ class CaregiverPayService
     {
         CustomerCareAccess::authorize($actor);
         abort_unless($actor->fresh()?->canAccessCareRequests(), 403);
+    }
+
+    /**
+     * Gross cents for a page of positions with their current booking loaded.
+     * Match quote() for unassigned work in bulk. A recurring position advertises
+     * the series rate, independently of incentives on individual visits.
+     *
+     * @param  Collection<int, CareRequest>  $requests
+     * @return array<int, int|null>
+     */
+    public function hourlyOffers(Collection $requests): array
+    {
+        $standard = app(MarketplacePricing::class)->caregiverGrossHourlyCents();
+        $accountRates = CarePricingAgreement::query()
+            ->whereIn('family_account_id', $requests->pluck('family_account_id')->unique())
+            ->where('all_caregivers', true)->where('active', true)->whereNull('program')
+            ->pluck('caregiver_gross_rate_cents', 'family_account_id');
+
+        $offers = [];
+        foreach ($requests as $request) {
+            $booking = $request->isRecurring() ? null : $request->booking;
+            if ($booking) {
+                // Legacy bookings may predate rate snapshots. Current pricing
+                // cannot tell us what was agreed when the visit was booked.
+                $offers[$request->id] = $booking->caregiver_gross_rate_cents ?? $booking->caregiver_pay_override_cents;
+
+                continue;
+            }
+            $rate = $request->caregiver_pay_override_cents;
+            if ($rate === null && $request->isCareAssistance()) {
+                // Posted work retains its agreement even after enrollment ends.
+                $agreement = $request->careAssistancePricingAgreement;
+                if ($agreement?->family_account_id === $request->family_account_id && $agreement?->program === CarePricingAgreement::CARE_ASSISTANCE) {
+                    $rate = $agreement->caregiver_gross_rate_cents;
+                }
+            } elseif ($rate === null) {
+                $rate = $accountRates->get($request->family_account_id, $standard);
+            }
+            $offers[$request->id] = $rate;
+        }
+
+        return $offers;
     }
 
     public function quote(Model $target, ?int $override = null, bool $preview = false): array

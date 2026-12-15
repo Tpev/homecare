@@ -10,7 +10,7 @@ for (const purpose of ['authorization', 'payment']) {
         await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
         await page.getByRole('button', { name: 'Log in', exact: true }).click();
         await expect(page).not.toHaveURL(/\/login$/);
-        await page.goto('/admin/customer-care?search=Payment%20recovery');
+        await page.goto(`/admin/customer-care?status=${purpose === 'payment' ? 'closed' : 'filled'}&search=Payment%20recovery`);
         await page.getByRole('link').filter({ hasText: `Payment recovery ${purpose} customer_success ${testInfo.project.name}` }).click();
         await page.waitForFunction(() => (window as any).Livewire?.all().some((c: any) => c.name === 'customer-care.payment-recovery'));
         await page.getByRole('button', { name: 'Send recovery link', exact: true }).click();
@@ -150,7 +150,7 @@ for (const role of ['admin', 'customer_success']) {
         await page.getByLabel('Password', { exact: true }).fill('CustomerCareQA!2026');
         await page.getByRole('button', { name: 'Log in', exact: true }).click();
         await expect(page).not.toHaveURL(/\/login$/);
-        await page.goto('/admin/customer-care?search=End%20and%20remove');
+        await page.goto('/admin/customer-care?status=filled&search=End%20and%20remove');
         const title = `End and remove ${role} ${testInfo.project.name}`;
         await page.getByRole('link').filter({ hasText: title }).click();
         await page.waitForFunction(() => !!(document.querySelector('dialog[aria-labelledby="remove-request-title"]') as any)?._x_dataStack);
@@ -220,6 +220,7 @@ for (const role of ['admin', 'customer_success']) {
         await page.getByRole('button', { name: 'Log in', exact: true }).click();
         await expect(page).not.toHaveURL(/\/login$/);
         await page.goto('/admin/customer-care');
+        await page.getByRole('navigation', { name: 'Positions by status' }).getByRole('link', { name: /^Filled\b/ }).click();
         await page.getByRole('link').filter({ hasText: `Quick care ${role} ${testInfo.project.name}` }).click();
         const customerUrl = await page.getByRole('link', { name: 'Prepaid hours', exact: true }).getAttribute('href');
         for (const frequency of ['one_time', 'recurring']) {
@@ -277,6 +278,7 @@ for (const role of ['admin', 'customer_success']) {
         await page.getByRole('button', { name: 'Log in', exact: true }).click();
         await expect(page).not.toHaveURL(/\/login$/);
         await page.goto('/admin/customer-care');
+        await page.getByRole('navigation', { name: 'Positions by status' }).getByRole('link', { name: /^Filled\b/ }).click();
         const title = `Quick care ${role} ${testInfo.project.name}`;
         await page.getByRole('link').filter({ hasText: title }).click();
         await page.waitForFunction(() => Array.from(document.querySelectorAll('[wire\\:id]')).some(element =>

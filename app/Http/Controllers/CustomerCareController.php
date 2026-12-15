@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\CareHours\CareHourIdentityService;
 use App\Services\CareHours\ManualCareHourCreditService;
 use App\Services\CustomerCare\ManagedCareService;
+use App\Services\CustomerCare\RequestBoard;
 use App\Services\CustomerOnboarding\CustomerOnboardingAccountService;
 use App\Services\Marketplace\CareRequestRecruitmentService;
 use Illuminate\Http\RedirectResponse;
@@ -19,20 +20,8 @@ use Illuminate\View\View;
 
 class CustomerCareController extends Controller
 {
-    public function index(Request $http): View
+    public function index(Request $http, RequestBoard $board): View
     {
-        $archived = $http->query('view') === 'archived';
-        $search = trim((string) $http->query('search', ''));
-        $term = '%'.addcslashes(mb_substr($search, 0, 120), '%_\\').'%';
-        $customers = User::with('ownedFamilyAccount.careAssistance')->where('role', 'family')->whereNull('access_revoked_at')
-            ->when($search !== '', fn ($q) => $q->where(fn ($match) => $match->where('name', 'like', $term)->orWhere('email', 'like', $term)))
-            ->orderBy('name')->paginate(15, ['*'], 'customers')->withQueryString();
-        $requests = CareRequest::with(['family', 'booking'])->where('is_system_generated', false)
-            ->when($search !== '', fn ($q) => $q->where(fn ($match) => $match->where('title', 'like', $term)
-                ->orWhereHas('family', fn ($family) => $family->where('name', 'like', $term)->orWhere('email', 'like', $term))))
-            ->when($archived, fn ($q) => $q->whereNotNull('staff_archived_at'), fn ($q) => $q->whereNull('staff_archived_at'))
-            ->withCount(['applications' => fn ($q) => $q->whereIn('status', ['applied', 'shortlisted'])])
-            ->latest('updated_at')->paginate(20, ['*'], 'requests')->withQueryString();
         $attention = CareBooking::whereHas('careRequest', fn ($q) => $q->where('staff_managed', true)
             ->orWhereHas('carePlan.sourceCareRequest', fn ($source) => $source->where('staff_managed', true)))
             ->where(fn ($q) => $q->where(fn ($completed) => $completed->where('status', 'completed')->whereNull('family_confirmed_at'))
@@ -41,15 +30,17 @@ class CustomerCareController extends Controller
                 ->orWhereHas('changeRequests', fn ($change) => $change->where('status', 'pending'))
                 ->orWhereHas('timeCorrections', fn ($correction) => $correction->whereIn('status', ['pending_family', 'approved_admin_required', 'payment_action_required', 'escalated'])))
             ->with(['careRequest.family', 'careHourFunding', 'careHourSettlement'])->withCount(['changeRequests' => fn ($q) => $q->where('status', 'pending'),
-                'timeCorrections' => fn ($q) => $q->whereIn('status', ['pending_family', 'approved_admin_required', 'payment_action_required', 'escalated'])])->orderBy('scheduled_start_at')->limit(30)->get();
+                'timeCorrections' => fn ($q) => $q->whereIn('status', ['pending_family', 'approved_admin_required', 'payment_action_required', 'escalated'])])->orderBy('scheduled_start_at')
+            ->orderBy('id')->paginate(8, ['*'], 'visits')->withQueryString()->fragment('attention');
 
         $inbox = \App\Models\CareRequestConversation::whereHas('careRequest', fn ($q) => $q->where('staff_managed', true)
             ->orWhereHas('carePlan.sourceCareRequest', fn ($source) => $source->where('staff_managed', true)))
             ->whereColumn('last_message_sender_id', 'caregiver_user_id')
             ->where(fn ($q) => $q->whereNull('staff_last_read_at')->orWhereColumn('last_message_at', '>', 'staff_last_read_at'))
-            ->with(['caregiver', 'careRequest.family'])->latest('last_message_at')->limit(30)->get();
+            ->with(['caregiver', 'careRequest.family'])->latest('last_message_at')
+            ->latest('id')->paginate(8, ['*'], 'replies')->withQueryString()->fragment('attention');
 
-        return view('customer-care.index', compact('search', 'customers', 'requests', 'attention', 'inbox', 'archived'));
+        return view('customer-care.index', $board->data($http) + compact('attention', 'inbox'));
     }
 
     public function gifts(Request $http): View
@@ -67,7 +58,9 @@ class CustomerCareController extends Controller
     {
         $account = $accounts->create($http->user(), $http->only('name', 'email', 'phone'));
 
-        return redirect()->route('customer-care.customer', $account->owner_user_id)->with('status', 'Customer account prepared. No access email was sent.');
+        $destination = $http->boolean('family_picker_create') ? 'customer-care.create' : 'customer-care.customer';
+
+        return redirect()->route($destination, $account->owner_user_id)->with('status', 'Customer account prepared. No access email was sent.');
     }
 
     public function customer(Request $http, User $customer): View
@@ -162,7 +155,11 @@ class CustomerCareController extends Controller
         $unreadMessages = $conversations->filter(fn ($thread) => $thread->last_message_sender_id === $thread->caregiver_user_id
             && $thread->last_message_at && (! $thread->staff_last_read_at || $thread->last_message_at->gt($thread->staff_last_read_at)))->count();
         if ($careRequest->staff_managed && $tab === 'messages') {
+            $selected = $http->integer('conversation');
             foreach ($conversations as $conversation) {
+                if ($selected && $selected !== $conversation->id) {
+                    continue;
+                }
                 if ($readAt = $conversation->messages->max('created_at')) {
                     $conversation->update(['staff_last_read_at' => $readAt]);
                 }

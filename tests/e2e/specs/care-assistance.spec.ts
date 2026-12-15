@@ -14,8 +14,11 @@ test('Customer Success activates assistance, posts care and ends enrollment with
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(page).not.toHaveURL(/\/login$/);
     const name = `Assistance Family ${testInfo.project.name}`;
-    await page.goto(`/admin/customer-care?search=${encodeURIComponent(name)}`);
-    await page.getByRole('link', { name: new RegExp(name) }).click();
+    await page.goto(`/admin/care-assistance/${testInfo.project.name === 'desktop' ? 1 : 2}`);
+    await page.getByRole('link', { name: 'Find the customer account' }).click();
+    const families = page.getByRole('dialog', { name: 'Families' });
+    await expect(families.getByLabel('Search families')).toHaveValue(`assistance.${testInfo.project.name}@example.test`);
+    await families.getByRole('link', { name: new RegExp(name) }).click();
     const accountURL = page.url();
     const program = page.locator('#care-assistance');
     await program.locator('summary').filter({ hasText: 'Activate Care Assistance' }).click();
@@ -39,7 +42,7 @@ test('Customer Success activates assistance, posts care and ends enrollment with
     await page.screenshot({ path: testInfo.outputPath('account-active.png'), fullPage: true });
 
     await page.getByRole('link', { name: 'Create a request', exact: true }).click();
-    await expect(page.getByText('Customer $23.00/hour total · Caregiver $20.00/hour before Stripe fees')).toBeVisible();
+    await expect(page.getByText('Customer $23.00/hour total · Standard caregiver pay $20.00/hour before Stripe fees')).toBeVisible();
     await page.getByLabel('Request title').fill(`Assistance visit ${testInfo.project.name}`);
     await page.getByLabel('What should the caregiver do?').fill('Companionship and meal preparation.');
     await page.getByRole('checkbox', { name: 'Companionship', exact: true }).check();

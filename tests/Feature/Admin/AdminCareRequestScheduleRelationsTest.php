@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\CareArrangement;
 use App\Models\CareBooking;
 use App\Models\CarePlan;
 use App\Models\CareRequest;
 use App\Models\User;
 use App\Support\AdminCareRequestSchedule;
+use App\Support\AdminCareRequestUpcomingPaginator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -57,6 +59,59 @@ class AdminCareRequestScheduleRelationsTest extends TestCase
         $this->assertSame([], DB::getQueryLog());
         DB::disableQueryLog();
         $this->travelBack();
+    }
+
+    public function test_filled_shared_position_ranks_by_earliest_confirmed_visit_across_caregivers(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 15)->setTime(8, 0));
+        $family = User::factory()->create(['role' => 'family']);
+        $details = [
+            'family_user_id' => $family->id, 'title' => 'Shared care',
+            'address_line1' => '100 Main Street', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601',
+        ];
+        $source = CareRequest::create($details + [
+            'request_type' => CareRequest::TYPE_RECURRING, 'status' => CareRequest::STATUS_FILLED,
+            'recurring_starts_on' => '2026-10-12', 'recurring_days' => [1, 5],
+            'recurring_start_time' => '09:00', 'recurring_end_time' => '12:00',
+        ]);
+        $arrangement = CareArrangement::create([
+            'family_user_id' => $family->id, 'source_care_request_id' => $source->id,
+            'title' => $source->title, 'schedule_slots' => $source->recurringScheduleSlots(),
+            'starts_on' => '2026-10-12', 'timezone' => config('app.timezone'),
+        ]);
+        $source->update(['care_arrangement_id' => $arrangement->id]);
+        foreach ([1 => '2026-10-19 09:00:00', 5 => '2026-10-16 11:00:00'] as $day => $start) {
+            $child = $source->replicate();
+            $child->forceFill(['is_system_generated' => true, 'recurring_days' => [$day]])->save();
+            $plan = $arrangement->plans()->create([
+                'family_user_id' => $family->id, 'caregiver_user_id' => User::factory()->create(['role' => 'caregiver'])->id,
+                'source_care_request_id' => $child->id, 'status' => CarePlan::STATUS_ACTIVE,
+                'title' => 'Care agreement', 'schedule_days' => [$day],
+                'schedule_start_time' => '09:00', 'schedule_end_time' => '12:00',
+                'starts_on' => '2026-10-12', 'timezone' => config('app.timezone'), 'hourly_rate' => 30,
+            ]);
+            $this->booking($plan, $start);
+        }
+        CareRequest::create($details + [
+            'request_type' => CareRequest::TYPE_ONE_TIME, 'status' => CareRequest::STATUS_OPEN,
+            'requested_start_at' => '2026-10-17 09:00:00', 'requested_end_at' => '2026-10-17 11:00:00',
+        ]);
+
+        $query = CareRequest::where('is_system_generated', false)->with(AdminCareRequestSchedule::relations());
+        $page = app(AdminCareRequestUpcomingPaginator::class)->paginate($query, 1, 1);
+        $this->assertSame(2, $page->total());
+        $this->assertSame($source->id, $page->first()->id);
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $schedule = app(AdminCareRequestSchedule::class)->present($page->first());
+        $this->assertSame([], DB::getQueryLog());
+        DB::disableQueryLog();
+        $this->assertSame('2026-10-16 11:00:00', $schedule['next_at']->format('Y-m-d H:i:s'));
+        $this->assertSame('Next confirmed visit', $schedule['confirmed']['label']);
+
+        // A partly staffed posting still sorts by the requested schedule.
+        $page->first()->status = CareRequest::STATUS_OPEN;
+        $this->assertSame('2026-10-16 09:00:00', app(AdminCareRequestSchedule::class)->present($page->first())['next_at']->format('Y-m-d H:i:s'));
     }
 
     private function booking(CarePlan $plan, string $start, array $attributes = []): CareBooking

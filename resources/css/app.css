@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "../../vendor/tallstackui/tallstackui/css/v4.css";
 @import "./care-workspace.css";
+@import "./customer-care-board.css";
+@import "./customer-care-families.css";
 @import "./care-creation.css";
 @import "./care-recruitment.css";
 @import "./care-schedule.css";

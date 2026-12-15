@@ -65,6 +65,27 @@ class CustomerCareAccessAndInboxTest extends TestCase
         $this->assertDatabaseMissing('care_request_messages', ['body' => 'Wrong request']);
     }
 
+    public function test_reading_a_specific_reply_leaves_other_caregiver_replies_in_the_queue(): void
+    {
+        Notification::fake();
+        $staff = User::factory()->create(['role' => 'customer_success']);
+        $request = $this->request(User::factory()->create(['role' => 'family']));
+        $threads = User::factory()->count(2)->create(['role' => 'caregiver'])->map(function ($caregiver) use ($request) {
+            $thread = CareRequestConversation::findOrCreateForRequest($request, $caregiver->id, $caregiver->id);
+            $message = $thread->messages()->create(['sender_user_id' => $caregiver->id, 'body' => 'Question about this visit.']);
+            $thread->update(['last_message_at' => $message->created_at, 'last_message_sender_id' => $caregiver->id]);
+
+            return $thread;
+        });
+
+        $this->actingAs($staff)->get(route('customer-care.show', [
+            'careRequest' => $request, 'panel' => 'messages', 'conversation' => $threads[0]->id,
+        ]))->assertOk();
+        $this->assertNotNull($threads[0]->fresh()->staff_last_read_at);
+        $this->assertNull($threads[1]->fresh()->staff_last_read_at);
+        $this->get(route('customer-care.index'))->assertViewHas('inbox', fn ($inbox) => $inbox->sole()->is($threads[1]));
+    }
+
     private function otherConversation(User $family, User $caregiver): array
     {
         $request = $this->request($family);

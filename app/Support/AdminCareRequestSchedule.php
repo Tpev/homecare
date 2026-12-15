@@ -15,7 +15,12 @@ final class AdminCareRequestSchedule
     /** @return list<string> */
     public static function relations(): array
     {
-        return ['booking.carePlan.nextUpcomingBooking', 'carePlan.nextUpcomingBooking', 'sourceCarePlans.nextUpcomingBooking'];
+        return [
+            'booking.carePlan.nextUpcomingBooking',
+            'carePlan.nextUpcomingBooking',
+            'sourceCarePlans.nextUpcomingBooking',
+            'careArrangement.plans.nextUpcomingBooking',
+        ];
     }
 
     /**
@@ -27,8 +32,15 @@ final class AdminCareRequestSchedule
     public function present(CareRequest $request): array
     {
         $booking = $this->loaded($request, 'booking');
-        $sourcePlans = ($this->loaded($request, 'sourceCarePlans') ?? collect())
-            ->sort(fn (CarePlan $a, CarePlan $b) => [$b->isLive(), $b->id] <=> [$a->isLive(), $a->id]);
+        $sourcePlans = $this->loaded($request, 'sourceCarePlans') ?? collect();
+        $arrangement = $this->loaded($request, 'careArrangement');
+        // Shared agreements point to individual child requests. Only the filled
+        // parent should combine them when looking for its next confirmed visit.
+        if ($request->isRecurring() && $request->status === CareRequest::STATUS_FILLED
+            && $arrangement && (int) $arrangement->source_care_request_id === (int) $request->id) {
+            $sourcePlans = $sourcePlans->concat($this->loaded($arrangement, 'plans') ?? []);
+        }
+        $sourcePlans = $sourcePlans->sort(fn (CarePlan $a, CarePlan $b) => [$b->isLive(), $b->id] <=> [$a->isLive(), $a->id]);
         $plans = collect([
             $this->loaded($request, 'carePlan'),
             $booking ? $this->loaded($booking, 'carePlan') : null,
@@ -98,6 +110,8 @@ final class AdminCareRequestSchedule
         $start = $start ? CarbonImmutable::instance($start)->setTimezone($timezone) : null;
         $end = $end ? CarbonImmutable::instance($end)->setTimezone($timezone) : null;
         $summary = $this->emptySummary($label, $timezone);
+        $summary['start_at'] = $start;
+        $summary['end_at'] = $end;
 
         if (! $start && ! $end) {
             $summary['date'] = 'Schedule not set';
