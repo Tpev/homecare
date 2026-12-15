@@ -6,6 +6,30 @@ use Tests\TestCase;
 
 class AtomicDeploymentScriptTest extends TestCase
 {
+    public function test_prepaid_manifest_matches_the_reviewed_sources(): void
+    {
+        $manifest = 'docs/deployment/prepaid-care-hours-v1.sha256';
+        $lines = file(base_path($manifest), FILE_IGNORE_NEW_LINES);
+        $header = array_shift($lines);
+        $this->assertMatchesRegularExpression('/^homecare-prepaid-care-hours-v[1-9][0-9]*$/', $header);
+        $this->assertNotEmpty($lines);
+
+        // Report every mismatch in one pass. deploy.sh also verifies the exact
+        // inventory, file order and resolved paths before activating a release.
+        $stale = [];
+        foreach ($lines as $line) {
+            $this->assertMatchesRegularExpression('~^[a-f0-9]{64}  [a-zA-Z0-9_./-]+$~', $line);
+            [$expected, $path] = explode('  ', $line, 2);
+            $file = base_path($path);
+            if (! is_file($file) || hash('sha256', str_replace("\r\n", "\n", file_get_contents($file))) !== $expected) {
+                $stale[] = $path;
+            }
+        }
+
+        $version = substr($header, strlen('homecare-prepaid-care-hours-v'));
+        $this->assertSame([], $stale, "Review the changed prepaid sources before refreshing $manifest with bash deploy.sh --prepaid-manifest . $version");
+    }
+
     public function test_deployment_never_enables_laravel_maintenance_mode(): void
     {
         $script = $this->script();
