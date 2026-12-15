@@ -252,15 +252,17 @@ for (const role of ['admin', 'customer_success']) {
             expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
             await page.getByRole('button', { name: 'Post request', exact: true }).click();
             await expect(page.getByRole('heading', { name: `Starting pay ${role} ${frequency} ${testInfo.project.name}`, exact: true })).toBeVisible();
-            if (frequency === 'one_time') {
-                await page.waitForFunction(() => Array.from(document.querySelectorAll('[wire\\:id]')).some(element =>
-                    (element as any).__livewire?.name === 'customer-care.caregiver-pay'));
-                await page.getByRole('button', { name: 'Caregiver pay', exact: true }).first().click();
-                await expect(page.getByRole('dialog').getByLabel('Gross hourly rate (USD)', { exact: true })).toHaveValue('35.25');
-                await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-            } else {
-                await expect(page.getByText('Starting caregiver pay: $35.25/hour gross', { exact: true })).toBeVisible();
-            }
+            await page.waitForFunction(() => Array.from(document.querySelectorAll('[wire\\:id]')).some(element =>
+                (element as any).__livewire?.name === 'customer-care.caregiver-pay'));
+            await page.getByRole('button', { name: 'Caregiver pay', exact: true }).first().click();
+            await expect(page.getByRole('dialog').getByLabel('Gross hourly rate (USD)', { exact: true })).toHaveValue('35.25');
+            await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+        }
+        await page.goto('/admin/customer-care?status=open&search=Starting%20pay');
+        for (const frequency of ['one_time', 'recurring']) {
+            const row = page.getByRole('row').filter({ hasText: `Starting pay ${role} ${frequency} ${testInfo.project.name}` });
+            await expect(row).toContainText(frequency === 'one_time' ? 'One-time' : 'Recurring');
+            await expect(row).toContainText('$35.25/hr');
         }
         expect(errors).toEqual([]);
     });
