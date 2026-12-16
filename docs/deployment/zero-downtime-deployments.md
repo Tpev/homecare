@@ -238,16 +238,28 @@ These checks protect the supported deployment path, not arbitrary root or operat
 
 The current validation work is local only. The user has explicitly prohibited assistant SSH or production-server access; this document does not authorize such access or request an operator-run server check. Production deployment, filesystem durability, service permissions and server state were not verified by these tests.
 
-After intentionally changing a listed source, review its prepaid compatibility and tests, then refresh the manifest explicitly in the **local source checkout**. The deployment never generates or repairs a candidate's manifest automatically. This command does not contact any server, boot the application, query a database or change feature switches:
+Run `php artisan test tests/Feature/Deployment/AtomicDeploymentScriptTest.php` to list all stale sources in one pass. The deployment check stops at the first mismatch. Shared files such as `routes/web.php` and `app/Providers/AppServiceProvider.php` are protected even when a change is unrelated to payments.
+
+Review each changed source for prepaid compatibility and run its relevant tests. In a local checkout containing the intended release sources, use Bash (Git Bash on Windows) to regenerate the manifest. The filename stays the same across contract versions. Read the version from the first line. The deployment never repairs a candidate's manifest automatically.
 
 ```bash
-bash deploy.sh --prepaid-manifest "$PWD" 3 > docs/deployment/prepaid-care-hours-v1.sha256.next &&
-  mv docs/deployment/prepaid-care-hours-v1.sha256.next docs/deployment/prepaid-care-hours-v1.sha256
-bash deploy.sh --check-prepaid-release "$PWD"
-git diff -- docs/deployment/prepaid-care-hours-v1.sha256
+manifest=docs/deployment/prepaid-care-hours-v1.sha256
+version=$(sed -n '1s/^homecare-prepaid-care-hours-v//p' "$manifest")
+bash deploy.sh --prepaid-manifest . "$version" > "$manifest.next" &&
+  mv -- "$manifest.next" "$manifest" &&
+  git diff -- "$manifest"
 ```
 
-Use version `3` for the current custom caregiver-pay release. Versions `1` and `2` describe the historical old-source bridge and family-wallet packages. The generator rejects v1 for family-wallet sources and rejects v1/v2 when the custom-pay migration is present, before printing a header; it does not downgrade code automatically. The warmed-cache scope check also rejects a family cache under v1. Commit the reviewed manifest with the matching code and driver. Text fingerprints normalize CRLF to LF for Windows/Linux checkouts. Keep the retained v1/v2 inventories stable; add custom-pay dependencies to `caregiver_pay_compatibility_files`, refresh the manifest, and run the deployment smoke tests. A deployment-root filesystem must support atomic rename and `sync -f`; failure aborts activation. The offline Windows harness mocks that durability call and does not establish Linux filesystem or permission behavior.
+For routine changes, confirm that only the expected hashes changed. Check the staged diff for unrelated edits and missing sources. Run both checks below before pushing and commit the reviewed manifest with the matching code and driver.
+
+```bash
+php artisan test tests/Feature/Deployment/AtomicDeploymentScriptTest.php
+bash deploy.sh --check-prepaid-release .
+```
+
+Version `4` protects manual payout reconciliation. Earlier versions cover custom caregiver pay (v3), family wallets (v2) and the original bridge (v1). Keep historical inventories stable. The generator rejects downgrades that would omit required protections. The warmed-cache scope check also rejects a family cache under v1. Text fingerprints normalize CRLF to LF for Windows/Linux checkouts. Run the deployment smoke tests when changing the contract or driver.
+
+A deployment-root filesystem must support atomic rename and `sync -f`. Failure aborts activation. The offline Windows harness mocks that durability call and does not establish Linux filesystem or permission behavior.
 
 ## Required migration rule
 
