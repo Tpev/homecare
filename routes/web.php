@@ -16,6 +16,7 @@ use App\Http\Controllers\FamilyAccessEndedController;
 use App\Http\Controllers\FamilyAccountInvitationController;
 use App\Http\Controllers\FamilyBillingController;
 use App\Http\Controllers\GoogleSheetsLeadWebhookController;
+use App\Http\Controllers\HomeCareAssessmentController;
 use App\Http\Controllers\IndexNowKeyController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\LlmsController;
@@ -250,6 +251,15 @@ Route::get('/families/{variant}', [MarketingPagesController::class, 'familyVaria
     ->name('landing.family.variant');
 Route::get('/caregivers', [MarketingPagesController::class, 'caregiver'])->name('landing.caregiver');
 Route::get('/about', [MarketingPagesController::class, 'about'])->name('about');
+Route::prefix('tools/home-care-assessment')->name('home-care-assessment.')
+    ->controller(HomeCareAssessmentController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/preview', 'preview')->middleware('throttle:30,1,assessment-preview')->name('preview');
+        Route::post('/contact', 'contact')->middleware('throttle:6,1,assessment-contact')->name('contact');
+        Route::post('/report', 'report')->middleware('throttle:30,1,assessment-report')->name('report');
+        Route::post('/download', 'download')->middleware('throttle:10,1,assessment-download')->name('download');
+        Route::post('/email', 'email')->middleware('throttle:assessment-email')->name('email');
+    });
 Route::get('/prepaid-care-hours', [CareHoursMarketingController::class, 'prepaid'])->name('prepaid-care-hours');
 Route::get('/care-gift-cards', [CareHoursMarketingController::class, 'gifts'])->name('care-gift-cards');
 Route::get('/care-assistance', [CareAssistanceController::class, 'index'])

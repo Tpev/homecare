@@ -54,6 +54,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         \Livewire\Livewire::addPersistentMiddleware([\App\Http\Middleware\EnsureFamilyOnboardingComplete::class]);
+        RateLimiter::for('assessment-email', function (Request $request): array {
+            $email = $request->input('email');
+
+            return [
+                Limit::perMinute(5)->by('ip:'.$request->ip()),
+                Limit::perHour(3)->by('inbox:'.hash('sha256', is_string($email) ? strtolower(trim($email)) : '')),
+            ];
+        });
+
         RateLimiter::for('content-api', function (Request $request): Limit {
             $identity = $request->bearerToken()
                 ? 'token:'.$request->bearerToken()

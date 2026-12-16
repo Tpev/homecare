@@ -36,6 +36,7 @@ class LlmsController extends Controller
             '',
             '- [LoLo Care home]('.route('landing').'): Service overview.',
             '- [Find care]('.route('landing.get-care').'): Arrange support for your family.',
+            '- [Free home care assessment]('.route('home-care-assessment.index').') is a five-minute planning tool for older adults and families. It scores assistance with 12 daily activities on a 0–24 scale and separately estimates extra weekly hours from gaps in support. The public page includes a worked example, sources and common questions. The full report requires contact details. This is not a clinical or benefits assessment.',
             '- [Care assistance]('.route('care-assistance.index').'): Apply for non-medical home care at $23 per hour for approved applicants facing financial hardship. Reviews usually take about five business days.',
             '- [For caregivers]('.route('landing.caregiver').'): Information for independent caregivers.',
             '- [Reviewed resource center]('.route('blog.index').'): Sourced and maintained care guidance.',

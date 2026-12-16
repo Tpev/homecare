@@ -173,7 +173,11 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h2 class="text-2xl font-extrabold tracking-tight">Explore care in Raleigh</h2>
-                        <p class="mt-1 text-sm text-[#53645D]">Find support that fits your family and everyday life.</p>
+                        @if ($page['primary_cta']['route'] === 'register')
+                            <p class="mt-1 text-sm text-[#53645D]">Unsure how much help to plan for? <a class="font-semibold underline underline-offset-2" href="{{ route('home-care-assessment.index') }}">Take the free home care assessment</a> to estimate weekly hours.</p>
+                        @else
+                            <p class="mt-1 text-sm text-[#53645D]">Find support that fits your family and everyday life.</p>
+                        @endif
                     </div>
                     <a href="{{ route('seo.page', ['seoSlug' => 'raleigh-home-care']) }}" class="text-sm font-semibold text-[#23483F] hover:underline">
                         Raleigh guides hub

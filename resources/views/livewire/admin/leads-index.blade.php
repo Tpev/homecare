@@ -9,7 +9,7 @@
                 </p>
             </div>
 
-            @if ($pipeline !== 'caregivers')
+            @if (in_array($pipeline, [\App\Models\Lead::TYPE_FAMILY, \App\Models\Lead::TYPE_REFERRAL], true))
             <div class="flex flex-col gap-2 sm:flex-row">
                 <button
                     type="button"
@@ -23,7 +23,7 @@
         </header>
 
         <section class="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-            <div class="grid gap-2 {{ count($pipelineOptions) === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2' }}" role="tablist" aria-label="CRM pipelines">
+            <div class="grid gap-2 {{ count($pipelineOptions) === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3' }}" role="tablist" aria-label="CRM pipelines">
                 @foreach ($pipelineOptions as $value => $label)
                     <button
                         type="button"
@@ -34,7 +34,12 @@
                     >
                         <span class="block font-semibold">{{ $label }}</span>
                         <span class="mt-1 block text-xs {{ $pipeline === $value ? 'text-slate-200' : 'text-slate-500' }}">
-                            {{ $value === 'caregivers' ? 'Approved caregivers, from first application to hire.' : ($value === \App\Models\Lead::TYPE_REFERRAL ? 'PCPs, case managers, hospitals, community partners.' : 'People or families considering care.') }}
+                            {{ match ($value) {
+                                'caregivers' => 'Approved caregivers, from first application to hire.',
+                                \App\Models\Lead::TYPE_ASSESSMENT => 'Report requests and email preferences.',
+                                \App\Models\Lead::TYPE_REFERRAL => 'PCPs, case managers, hospitals, community partners.',
+                                default => 'People or families considering care.',
+                            } }}
                         </span>
                     </button>
                 @endforeach
@@ -43,6 +48,8 @@
 
         @if ($pipeline === 'caregivers')
             <livewire:admin.caregiver-crm :key="'approved-caregiver-crm'" />
+        @elseif ($pipeline === \App\Models\Lead::TYPE_ASSESSMENT)
+            @include('livewire.admin.partials.assessment-contacts')
         @else
         <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

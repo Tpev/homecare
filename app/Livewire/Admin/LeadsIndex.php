@@ -28,6 +28,10 @@ class LeadsIndex extends Component
 
     public string $q = '';
 
+    public string $assessmentSearch = '';
+
+    public bool $assessmentFollowUpsOnly = false;
+
     public string $pipeline = Lead::TYPE_FAMILY;
 
     public string $status = 'all';
@@ -74,7 +78,7 @@ class LeadsIndex extends Component
     {
         if ($this->pipeline === 'caregivers') {
             abort_unless(auth()->user()?->canAccessCaregiverCrm(), 403);
-        } elseif (! in_array($this->pipeline, [Lead::TYPE_FAMILY, Lead::TYPE_REFERRAL], true)) {
+        } elseif (! isset($this->pipelineOptions()[$this->pipeline])) {
             $this->pipeline = Lead::TYPE_FAMILY;
         }
 
@@ -108,6 +112,16 @@ class LeadsIndex extends Component
         $this->resetPage();
     }
 
+    public function updatingAssessmentSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingAssessmentFollowUpsOnly(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatingAssigned(): void
     {
         $this->resetPage();
@@ -135,11 +149,12 @@ class LeadsIndex extends Component
     {
         if ($pipeline === 'caregivers') {
             abort_unless(auth()->user()?->canAccessCaregiverCrm(), 403);
-        } elseif (! in_array($pipeline, [Lead::TYPE_FAMILY, Lead::TYPE_REFERRAL], true)) {
+        } elseif (! isset($this->pipelineOptions()[$pipeline])) {
             return;
         }
 
         $this->pipeline = $pipeline;
+        $this->reset('assessmentSearch', 'assessmentFollowUpsOnly');
         $this->status = 'all';
         $this->selectedLeadId = null;
         $this->showCreateForm = false;
@@ -332,7 +347,7 @@ class LeadsIndex extends Component
     public function openLead(int $id): void
     {
         $this->assertLeadPipeline();
-        $lead = Lead::query()->findOrFail($id);
+        $lead = $this->pipelineLeads()->findOrFail($id);
         $this->resetValidation();
         $this->selectedLeadId = $lead->id;
         $this->loadLeadForm($lead);
@@ -390,7 +405,7 @@ class LeadsIndex extends Component
     public function updateStatus(int $leadId, string $status): void
     {
         $this->assertLeadPipeline();
-        $lead = Lead::query()->findOrFail($leadId);
+        $lead = $this->pipelineLeads()->findOrFail($leadId);
         if (! array_key_exists($status, $lead->stageOptions())) {
             return;
         }
@@ -421,7 +436,7 @@ class LeadsIndex extends Component
             return;
         }
 
-        $lead = Lead::query()->findOrFail((int) $leadId);
+        $lead = $this->pipelineLeads()->findOrFail((int) $leadId);
         if (! array_key_exists($status, $lead->stageOptions())) {
             return;
         }
@@ -441,7 +456,7 @@ class LeadsIndex extends Component
     public function assignToMe(int $leadId): void
     {
         $this->assertLeadPipeline();
-        $lead = Lead::query()->findOrFail($leadId);
+        $lead = $this->pipelineLeads()->findOrFail($leadId);
         $lead->forceFill(['assigned_admin_id' => auth()->id()])->save();
 
         $lead->activities()->create([
@@ -521,7 +536,7 @@ class LeadsIndex extends Component
     public function deleteLead(int $leadId): void
     {
         $this->assertLeadPipeline();
-        Lead::query()->whereKey($leadId)->delete();
+        $this->pipelineLeads()->whereKey($leadId)->delete();
 
         if ($this->selectedLeadId === $leadId) {
             $this->closeLead();
@@ -536,12 +551,12 @@ class LeadsIndex extends Component
 
     public function getSelectedLeadProperty(): ?Lead
     {
-        if ($this->pipeline === 'caregivers') {
+        if (in_array($this->pipeline, ['caregivers', Lead::TYPE_ASSESSMENT], true)) {
             return null;
         }
 
         return $this->selectedLeadId
-            ? Lead::query()
+            ? $this->pipelineLeads()
                 ->with(['assignedAdmin:id,name,email', 'activities.actor:id,name,email', 'activities.smsMessage', 'familyAccount.onboarding.welcomeVisit'])
                 ->find($this->selectedLeadId)
             : null;
@@ -558,6 +573,27 @@ class LeadsIndex extends Component
             ]);
         }
 
+        if ($this->pipeline === Lead::TYPE_ASSESSMENT) {
+            $search = trim($this->assessmentSearch);
+            $contacts = $this->pipelineLeads()
+                ->select(['id', 'name', 'email', 'zip', 'submitted_at', 'data', 'do_not_contact_at'])
+                ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $match) use ($search) {
+                    $match->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', '%'.Str::lower($search).'%')
+                        ->orWhere('zip', 'like', "%{$search}%");
+                }))
+                ->when($this->assessmentFollowUpsOnly, fn (Builder $query) => $query
+                    ->whereNull('do_not_contact_at')->where('data->consent_to_contact', true))
+                ->latest('submitted_at')->latest('id')->paginate(25);
+
+            return view('livewire.admin.leads-index', [
+                'pipelineOptions' => $this->pipelineOptions(),
+                'selectedLead' => null,
+                'contacts' => $contacts,
+            ]);
+        }
+
+        $this->assertLeadPipeline();
         $stageOptions = $this->currentStageOptions();
         $boardQuery = $this->baseQuery(applyStatus: false);
         $boardStageCounts = (clone $boardQuery)
@@ -620,6 +656,12 @@ class LeadsIndex extends Component
         abort_unless(in_array($this->pipeline, [Lead::TYPE_FAMILY, Lead::TYPE_REFERRAL], true), 403);
     }
 
+    // Scope ID lookups as well as lists so a writable tab cannot change an assessment contact.
+    private function pipelineLeads(): Builder
+    {
+        return Lead::query()->where('lead_type', $this->pipeline);
+    }
+
     private function exportActivityHistory(Lead $lead): string
     {
         return $lead->activities
@@ -661,8 +703,7 @@ class LeadsIndex extends Component
 
     private function baseQuery(bool $applyStatus = true): Builder
     {
-        $query = Lead::query()
-            ->where('lead_type', $this->pipeline);
+        $query = $this->pipelineLeads();
 
         if ($applyStatus && $this->status !== 'all') {
             $query->where('status', $this->status);
@@ -845,6 +886,7 @@ class LeadsIndex extends Component
         $options = [
             Lead::TYPE_FAMILY => 'Family / care receiver leads',
             Lead::TYPE_REFERRAL => 'Referral source recruiting',
+            Lead::TYPE_ASSESSMENT => 'Assessments',
         ];
         if (auth()->user()?->canAccessCaregiverCrm()) {
             $options['caregivers'] = 'Caregivers';
@@ -925,7 +967,7 @@ class LeadsIndex extends Component
     /** @return array<string, int> */
     private function stats(): array
     {
-        $base = Lead::query()->where('lead_type', $this->pipeline);
+        $base = $this->pipelineLeads();
 
         $closedStages = $this->pipeline === Lead::TYPE_REFERRAL
             ? ['active_referral', 'not_fit', 'lost', 'closed']

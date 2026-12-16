@@ -1,6 +1,33 @@
 <?php
 
 return [
+    'assessment_faqs' => [
+        [
+            'question' => 'What does a home care assessment cover?',
+            'answer' => 'LoLo asks about 12 daily activities. Six cover personal care and movement, including bathing, getting dressed and getting out of bed. Six cover independent living, including meals, errands and managing medications. You’ll also consider falls, time alone, visits and how the people helping are managing.',
+        ],
+        [
+            'question' => 'How many hours of home care do I need each week?',
+            'answer' => 'Start with the times when help is needed and nobody can reliably be there. Multiply those visits by the time each one takes. Count tasks done during the same visit only once. If help may be needed at unpredictable times or overnight, ask a care professional to review the schedule.',
+        ],
+        [
+            'question' => 'What does the LoLo support score mean?',
+            'answer' => 'The score ranges from 0 to 24. Each activity counts for 0 points if managed independently, 1 for some help or 2 for extensive help. Higher scores mean more assistance with daily tasks. A person can need considerable help and still have no gaps in their weekly schedule.',
+        ],
+        [
+            'question' => 'Can I answer for a parent who lives alone?',
+            'answer' => 'Yes. Think about a typical week and ask your parent what they prefer to do themselves. Choose “Unsure” when you don’t know. Living alone doesn’t add points to the score.',
+        ],
+        [
+            'question' => 'Is the home care assessment free?',
+            'answer' => 'Yes. It takes about five minutes. Preview the score and any safety guidance first. Enter your first name, email and the U.S. ZIP code where care is needed to see the full report. You can download or email the PDF for free. Follow-up from LoLo is optional.',
+        ],
+        [
+            'question' => 'Can this assessment determine medical needs?',
+            'answer' => 'No. LoLo’s score and weekly estimates are planning tools and haven’t been clinically validated. A clinician can assess abilities and safety in person. The report cannot establish eligibility for Medicaid or other benefits.',
+        ],
+    ],
+
     'homepage_faqs' => [
         [
             'question' => 'What types of care does LoLo provide?',

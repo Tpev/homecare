@@ -45,6 +45,8 @@ class Lead extends Model
 
     public const TYPE_REFERRAL = 'referral';
 
+    public const TYPE_ASSESSMENT = 'assessment';
+
     public const PRIORITY_LOW = 'low';
 
     public const PRIORITY_NORMAL = 'normal';

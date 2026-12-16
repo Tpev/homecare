@@ -28,6 +28,7 @@
     <nav class="public-footer-nav" aria-label="Family resources">
         <strong>Families</strong>
         <a href="{{ $careRequestUrl ?? route('register') }}">Find care</a>
+        <a href="{{ route('home-care-assessment.index') }}">Free home care assessment</a>
         <a href="{{ route('care-assistance.index') }}">Care assistance</a>
         <a href="{{ route('prepaid-care-hours') }}">Prepaid care hours</a>
         <a href="{{ route('care-gift-cards') }}">Gift cards</a>

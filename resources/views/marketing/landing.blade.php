@@ -684,7 +684,10 @@
                     <li>Message caregivers</li>
                     <li>Keep care records together</li>
                 </ul>
-                <a class="button" href="{{ route('register') }}">See family coordination</a>
+                <div class="hero-actions">
+                    <a class="button" href="{{ route('register') }}">See family coordination</a>
+                    <a class="text-link" href="{{ route('home-care-assessment.index') }}">Take the free home care assessment <span aria-hidden="true">↗</span></a>
+                </div>
             </div>
 
             <div class="family-board">
