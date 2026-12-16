@@ -209,9 +209,17 @@ class ManagedCareService
         CustomerCareAccess::authorize($actor);
         DB::transaction(function () use ($actor, $request): void {
             $request = CareRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
-            abort_unless($request->staff_managed, 403);
+            $silent = $request->staff_archived_at && SilentCleanup::wasArchivedSilently($request->id);
+            if (! $request->staff_managed) {
+                SilentCleanup::authorize($actor);
+                abort_unless($silent && ! $request->is_system_generated, 403);
+            }
             if ($request->staff_archived_at) {
-                $request->update(['staff_archived_at' => null]);
+                if ($silent) {
+                    $request->updateQuietly(['staff_archived_at' => null]);
+                } else {
+                    $request->update(['staff_archived_at' => null]);
+                }
                 $this->audit($actor, $request, 'request_restored');
             }
         });

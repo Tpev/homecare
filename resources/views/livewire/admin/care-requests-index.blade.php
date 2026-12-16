@@ -20,6 +20,10 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     <div class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-500">Showing {{ $requests->total() }} request(s)</div>
+                    @if(auth()->user()->canCleanUpCare())
+                        <a href="{{ route('customer-care.cleanup') }}" class="hc-secondary-button">Clean up past visits</a>
+                        <a href="{{ route('customer-care.index', ['view' => 'archived']) }}" class="hc-care-text-link">Archived requests</a>
+                    @endif
                     @if(auth()->user()->isAdministrator())
                         <a href="{{ route('admin.requests.record-past') }}" wire:navigate class="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">Record past visit</a>
                     @endif

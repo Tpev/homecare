@@ -25,6 +25,9 @@
             <p class="mt-1 text-sm text-slate-600">Admin view for full request lifecycle, applicants, booking, and payment state.</p>
         </div>
         <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            @if(auth()->user()->canCleanUpCare() && ! $careRequest->is_system_generated && ! $careRequest->staff_archived_at)
+                <a href="{{ route('customer-care.cleanup.archive', $careRequest) }}" class="hc-secondary-button">Archive &amp; cleanup</a>
+            @endif
             @if(!$recruitmentUnavailableReason)
                 <button type="button" wire:click="openRecruitmentPanel" onclick="document.getElementById('recruitment-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">Invite caregivers</button>
             @endif

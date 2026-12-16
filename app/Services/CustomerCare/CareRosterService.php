@@ -164,6 +164,7 @@ class CareRosterService
         CareRosterAccess::authorize($actor, $roster->careRequest);
         DB::transaction(function () use ($actor, $roster, $token): void {
             $roster = CaregiverRoster::lockForUpdate()->findOrFail($roster->id);
+            CareRosterAccess::authorize($actor, $roster->careRequest);
             $this->ensure($token !== '' && hash_equals((string) $roster->review_token, $token)
                 && (int) $roster->reviewed_by_user_id === $actor->id, 'Review the current recipients and messages before approving.');
             if ($roster->approved_at) {
@@ -217,7 +218,11 @@ class CareRosterService
                     $this->ensure($state['invitation_id'] === $entry->care_request_invitation_id && $state['action'] === 'follow_up', 'The caregiver already responded or the invitation changed.');
                     $this->ensure(hash_equals($entry->review_fingerprint, $this->evidence->stateFingerprint($state)), 'Caregiver evidence changed since the invitation. Review before sending SMS.');
                 }
-                $entry->update(['dispatch_status' => 'sending']);
+                // Cleanup locks the same row. Never overwrite its decision with a stale worker snapshot.
+                if ($entry->dispatch_status === 'queued' && ! CaregiverRosterEntry::whereKey($entry->id)
+                    ->where('dispatch_status', 'queued')->update(['dispatch_status' => 'sending'])) {
+                    return;
+                }
                 if ($entry->action === 'invite' && ! $entry->care_request_invitation_id) {
                     $result = app(CareRequestInvitationService::class)->send($request->family, $request, $entry->caregiver,
                         $entry->invitation_body, source: 'cs_ai_roster', staffActor: $actor);

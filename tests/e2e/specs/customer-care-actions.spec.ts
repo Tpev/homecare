@@ -1,5 +1,42 @@
 import { expect, test } from '@playwright/test';
 
+test('silent cleanup previews and preserves history', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.context().route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+    const role = testInfo.project.name === 'desktop' ? 'admin' : 'customer_success';
+    const label = 'Cleanup ' + role + ' ' + testInfo.project.name;
+    await page.goto('/login');
+    await page.getByLabel('Email', {exact: true}).fill(role + '@example.test');
+    await page.getByLabel('Password', {exact: true}).fill('CustomerCareQA!2026');
+    await page.getByRole('button', {name:'Log in', exact:true}).click();
+    await expect(page).not.toHaveURL(/\/login$/);
+    await page.goto('/admin/customer-care/cleanup?search=' + encodeURIComponent(label));
+    await expect(page.getByText('1 matching visit')).toBeVisible();
+    const visitUrl = await page.getByRole('link',{name:/Request #/}).getAttribute('href');
+    const requestUrl = new URL(visitUrl!).pathname;
+    await page.getByRole('button',{name:'Select eligible on page'}).click();
+    await expect(page.getByRole('checkbox',{name:/Select visit/})).toBeChecked();
+    await page.screenshot({path:testInfo.outputPath('list.png'), fullPage:true});
+    await page.getByRole('button',{name:/Preview selection/}).click();
+    const approve = async () => {
+        await expect(page.getByText(/No notifications · No deletion/)).toBeVisible();
+        await page.getByLabel('Internal reason and evidence').fill('Verified duplicate. No visit took place.');
+        await page.getByLabel(/I verified the listed/).check();
+        await page.screenshot({path:testInfo.outputPath('preview.png'),fullPage:true});
+        await page.getByRole('button',{name:/silently$/}).click();
+        await expect(page.getByRole('status')).toContainText('No notifications sent.');
+    };
+    await approve();
+    await page.goto(requestUrl);
+    await page.getByRole('link',{name:'Archive & cleanup'}).click();
+    await approve();
+    await page.goto('/admin/customer-care?view=archived');
+    await expect(page.locator('a[href*="' + requestUrl + '?"]').filter({hasText:label}).first()).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
 for (const purpose of ['authorization', 'payment']) {
     test(`payment recovery ${purpose} has editable SMS and a private guest page`, async ({ page, browser }, testInfo) => {
         const errors: string[] = [];
@@ -154,7 +191,7 @@ for (const role of ['admin', 'customer_success']) {
         const title = `End and remove ${role} ${testInfo.project.name}`;
         await page.getByRole('link').filter({ hasText: title }).click();
         await page.waitForFunction(() => !!(document.querySelector('dialog[aria-labelledby="remove-request-title"]') as any)?._x_dataStack);
-        await page.getByRole('button', { name: 'Remove request', exact: true }).click();
+        await page.getByRole('button', { name: 'Remove request (notifies caregivers)', exact: true }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByRole('heading', { name: 'End care and remove this request?' })).toBeVisible();
         await expect(dialog.getByLabel('Note (optional)')).toBeEmpty();
@@ -167,7 +204,7 @@ for (const role of ['admin', 'customer_success']) {
         await page.getByRole('link', { name: 'Archived requests', exact: true }).click();
         await page.getByRole('link').filter({ hasText: title }).click();
         await expect(page.getByText('Archived request · Recorded care', { exact: false })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Remove request', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Remove request (notifies caregivers)', exact: true })).toHaveCount(0);
         expect(errors).toEqual([]);
     });
 

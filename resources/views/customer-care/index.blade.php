@@ -30,6 +30,9 @@
                 <details class="cc-popup" @click.outside="$el.open = false" @keydown.escape="$el.open = false; $el.querySelector('summary').focus()">
                     <summary class="cc-button cc-square" aria-label="More tools" title="More tools"><x-shared-care-icon name="more" /></summary>
                     <div class="cc-menu">
+                        @if(auth()->user()->canCleanUpCare())
+                            <a href="{{ route('customer-care.cleanup') }}">Clean up past visits</a>
+                        @endif
                         @if(auth()->user()->canUseCareRoster())
                             <a href="{{ route('customer-care.roster') }}">Build caregiver roster</a>
                         @endif

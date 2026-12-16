@@ -16,16 +16,17 @@ class CustomerCareNotificationPolicy
 {
     public function suppresses(User $recipient, ?Model $subject = null, array $payload = []): bool
     {
-        if ($recipient->role !== 'family') {
+        if (! in_array($recipient->role, ['family', 'caregiver'], true)) {
             return false;
         }
+        $family = $recipient->role === 'family';
         $visited = [];
-        if ($subject && $this->managed($subject, $visited)) {
+        if ($subject && $this->managed($subject, $visited, $family)) {
             return true;
         }
         foreach (['care_request_id' => CareRequest::class, 'care_booking_id' => CareBooking::class,
             'care_plan_id' => CarePlan::class, 'conversation_id' => CareRequestConversation::class] as $key => $class) {
-            if (isset($payload[$key]) && ($model = $class::find($payload[$key])) && $this->managed($model, $visited)) {
+            if (isset($payload[$key]) && ($model = $class::find($payload[$key])) && $this->managed($model, $visited, $family)) {
                 return true;
             }
         }
@@ -42,20 +43,28 @@ class CustomerCareNotificationPolicy
         $class = is_string($type) ? (Relation::getMorphedModel($type) ?? $type) : null;
         if ($id && $class && is_subclass_of($class, Model::class)
             && str_starts_with($class, 'App\\Models\\') && ($model = $class::find($id))) {
-            return $this->managed($model, $visited);
+            return $this->managed($model, $visited, $family);
         }
 
         return false;
     }
 
-    private function managed(Model $model, array &$visited, int $depth = 0): bool
+    private function managed(Model $model, array &$visited, bool $family, int $depth = 0): bool
     {
         $key = $model::class.':'.$model->getKey();
         if (isset($visited[$key]) || $depth > 6) {
             return false;
         }
         $visited[$key] = true;
-        if ($model instanceof CareRequest && (bool) CareRequest::whereKey($model->id)->value('staff_managed')) {
+        if ($model instanceof CareRequest) {
+            $current = CareRequest::whereKey($model->id)->first(['staff_managed', 'staff_archived_at']);
+
+            return ($family && $current?->staff_managed) || ($current?->staff_archived_at
+                && \App\Services\CustomerCare\SilentCleanup::wasArchivedSilently($model->id));
+        }
+        // A queued reminder may still hold the pre-cleanup state. Do not mute the rest of the plan.
+        if ($model instanceof CareBooking && $model->events()->where('event_type', 'silent_cleanup')->exists()
+            && CareBooking::whereKey($model->id)->where('status', 'cancelled')->exists()) {
             return true;
         }
         foreach (['careRequest', 'booking', 'carePlan', 'plan', 'sourceCareRequest', 'conversation', 'invitation', 'shift', 'ticket'] as $name) {
@@ -64,7 +73,7 @@ class CustomerCareNotificationPolicy
             }
             $relation = $model->{$name}();
             // Always read current state: a queued job may hold a stale relation.
-            if ($relation instanceof BelongsTo && ($related = $relation->first()) && $this->managed($related, $visited, $depth + 1)) {
+            if ($relation instanceof BelongsTo && ($related = $relation->first()) && $this->managed($related, $visited, $family, $depth + 1)) {
                 return true;
             }
         }

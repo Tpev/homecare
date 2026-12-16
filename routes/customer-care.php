@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CareCleanupController;
 use App\Http\Controllers\CustomerCareController;
 use App\Http\Middleware\CareHoursPrivacyHeaders;
 use App\Http\Middleware\EnsureCustomerCareAccess;
@@ -9,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', EnsureCustomerCareAccess::class, CareHoursPrivacyHeaders::class])
     ->prefix('admin/customer-care')->name('customer-care.')->group(function (): void {
         Route::get('/', [CustomerCareController::class, 'index'])->name('index');
+        Route::get('/cleanup', [CareCleanupController::class, 'index'])->name('cleanup');
+        Route::get('/requests/{requestId}/cleanup', [CareCleanupController::class, 'archive'])->whereNumber('requestId')->name('cleanup.archive');
+        Route::post('/cleanup/preview', [CareCleanupController::class, 'preview'])->middleware('throttle:30,1')->name('cleanup.preview');
+        Route::post('/cleanup/apply', [CareCleanupController::class, 'apply'])->middleware('throttle:20,1')->name('cleanup.apply');
         Route::view('/caregiver-pay-guide', 'customer-care.caregiver-pay-guide')->name('caregiver-pay-guide');
         Route::get('/roster', \App\Livewire\CustomerCare\CaregiverRosterWorkspace::class)
             ->middleware(\App\Http\Middleware\EnsureCareRosterAccess::class)->name('roster');

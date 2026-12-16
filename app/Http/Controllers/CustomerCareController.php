@@ -183,7 +183,10 @@ class CustomerCareController extends Controller
         $actor = $http->user();
         try {
             if ($action === 'take_over') {
+                abort_if($careRequest->staff_archived_at, 409);
                 $care->takeOver($actor, $careRequest, $reason);
+            } elseif ($action === 'restore' && ! $careRequest->staff_managed) {
+                $care->restore($actor, $careRequest);
             } else {
                 abort_unless($careRequest->staff_managed, 403);
                 abort_if($careRequest->staff_archived_at && ! in_array($action, ['restore', 'archive', 'end_and_remove'], true), 409);

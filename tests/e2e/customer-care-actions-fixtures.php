@@ -93,6 +93,14 @@ foreach (['admin', 'customer_success'] as $role) {
     User::factory()->create(['name' => 'Quick Actions '.$role, 'email' => $role.'@example.test', 'password' => 'CustomerCareQA!2026', 'role' => $role]);
     foreach (['desktop', 'mobile'] as $device) {
         $family = User::factory()->create(['role' => 'family', 'email' => 'family.pay.'.$role.'.'.$device.'@example.test', 'password' => 'CustomerCareQA!2026']);
+        $stale = CareRequest::create(['family_user_id' => $family->id, 'title' => 'Cleanup '.$role.' '.$device,
+            'request_type' => 'one_time', 'status' => 'filled', 'staff_managed' => false,
+            'requested_start_at' => now()->subDays(7), 'requested_end_at' => now()->subDays(7)->addHour(),
+            'address_line1' => '123 Test Road', 'city' => 'Raleigh', 'state' => 'NC', 'zip' => '27601']);
+        CareBooking::create(['care_request_id' => $stale->id, 'family_account_id' => $stale->family_account_id,
+            'family_user_id' => $family->id, 'caregiver_user_id' => User::factory()->create(['role' => 'caregiver',
+                'name' => 'Cleanup '.$role.' '.$device])->id, 'status' => 'scheduled',
+            'scheduled_start_at' => $stale->requested_start_at, 'scheduled_end_at' => $stale->requested_end_at]);
         $caregiver = User::factory()->create(['role' => 'caregiver', 'name' => 'Alex Caregiver']);
         App\Models\CaregiverProfile::create(['user_id' => $caregiver->id, 'status' => 'active', 'platform_hourly_rate' => 30]);
         foreach (['one_time', 'recurring'] as $type) {

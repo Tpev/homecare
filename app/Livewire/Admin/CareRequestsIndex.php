@@ -142,10 +142,9 @@ class CareRequestsIndex extends Component
 
     public function render(AdminCareRequestSchedule $schedules, AdminCareRequestUpcomingPaginator $upcoming): View
     {
-        $baseQuery = CareRequest::query()->where('is_system_generated', false);
+        $baseQuery = CareRequest::query()->where('is_system_generated', false)->whereNull('staff_archived_at');
 
-        $query = CareRequest::query()
-            ->where('is_system_generated', false)
+        $query = (clone $baseQuery)
             ->with([
                 'family:id,name,email',
                 'recipient:id,care_request_id,full_name,relationship_to_family',

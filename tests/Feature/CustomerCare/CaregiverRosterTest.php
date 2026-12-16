@@ -554,6 +554,24 @@ class CaregiverRosterTest extends TestCase
         Queue::assertNotPushed(SendCaregiverRosterEntry::class);
     }
 
+    public function test_archiving_blocks_queued_invitations_and_sms_even_when_the_job_runs_later(): void
+    {
+        [$actor, $request] = $this->fixture();
+        $roster = $this->generate($actor, $request);
+        $this->approve($actor, $roster, true);
+        $entry = $roster->entries()->firstOrFail();
+        $this->assertSame('queued', $entry->dispatch_status);
+        $preview = $this->actingAs($actor)->get(route('customer-care.cleanup.archive', $request))
+            ->assertOk()->assertSee('Includes SMS');
+        $this->post(route('customer-care.cleanup.apply'), ['preview' => $preview->viewData('token'),
+            'verified' => true, 'reason' => 'Duplicate posting confirmed.'])->assertSessionHasNoErrors();
+        $this->assertSame('blocked', $entry->fresh()->dispatch_status);
+        $this->mock(LeadSmsService::class)->shouldNotReceive('sendForCareRoster');
+        app(CareRosterService::class)->dispatch($entry->id);
+        $this->assertFalse($request->invitations()->exists());
+        $this->assertDatabaseCount('sms_messages', 0);
+    }
+
     private function fixture(): array
     {
         $actor = User::factory()->create(['role' => 'customer_success']);
