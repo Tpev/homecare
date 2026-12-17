@@ -30,7 +30,7 @@ class CaregiverDiscoveryExclusionTest extends TestCase
 
     public function test_homepage_replaces_the_excluded_caregiver_before_limiting_featured_profiles(): void
     {
-        $this->excludedCaregiver();
+        $this->charles();
         foreach (range(1, 3) as $number) {
             $this->caregiver('Visible Caregiver '.$number);
         }
@@ -45,30 +45,34 @@ class CaregiverDiscoveryExclusionTest extends TestCase
             ->assertDontSee('charles-petrini-poli-17');
     }
 
-    public function test_search_excludes_the_profile_before_pagination_even_with_name_and_top_filters(): void
+    public function test_search_includes_charles_but_respects_directory_exclusions_before_pagination(): void
     {
-        $this->excludedCaregiver();
-        foreach (range(1, 13) as $number) {
+        $charles = $this->charles();
+        $excluded = $this->caregiver('Charles Hidden');
+        config()->push('marketplace.caregiver_discovery_excluded_slugs', $excluded->slug);
+        foreach (range(1, 12) as $number) {
             $this->caregiver('Charles Neighbor '.$number);
         }
 
         Livewire::test(BrowseCaregivers::class)
             ->assertViewHas('caregivers', fn (LengthAwarePaginator $profiles): bool => $profiles->total() === 13 && $profiles->count() === 12)
-            ->assertDontSee('Charles Petrini-Poli')
             ->set('search', 'Charles')
             ->set('trust', 'top')
             ->set('sort', 'top')
             ->assertViewHas('caregivers', fn (LengthAwarePaginator $profiles): bool => $profiles->total() === 13 && $profiles->count() === 12)
-            ->assertDontSee('Charles Petrini-Poli')
+            ->assertSee($charles->slug)
             ->set('search', 'Charles Petrini-Poli')
+            ->assertViewHas('caregivers', fn (LengthAwarePaginator $profiles): bool => $profiles->total() === 1 && $profiles->first()->is($charles))
+            ->assertSee('Charles P.')
+            ->set('search', 'Charles Hidden')
             ->assertViewHas('caregivers', fn (LengthAwarePaginator $profiles): bool => $profiles->total() === 0);
     }
 
-    public function test_invitation_search_and_recommendations_respect_the_exclusion_without_removing_the_profile(): void
+    public function test_homepage_exclusion_keeps_charles_in_invitation_search_and_recommendations(): void
     {
         $family = User::factory()->create(['role' => 'family']);
-        $excluded = $this->excludedCaregiver();
-        $visible = $this->caregiver('Charles Neighbor');
+        $charles = $this->charles();
+        $neighbor = $this->caregiver('Charles Neighbor');
         $request = CareRequest::query()->create([
             'family_user_id' => $family->id,
             'title' => 'Discovery exclusion request',
@@ -84,19 +88,21 @@ class CaregiverDiscoveryExclusionTest extends TestCase
         $discovery = app(CaregiverInvitationDiscoveryService::class);
         $suggestions = app(CaregiverSuggestionService::class);
 
-        $this->assertSame([$visible->user_id], $discovery->search($request, $family, 'Charles')->pluck('user_id')->all());
-        $this->assertSame([$visible->user_id], $suggestions->topMatchesForRequest($request)->pluck('user_id')->all());
-        $this->assertNull($discovery->caregiver($request, $family, $excluded->user_id));
+        $expected = [$charles->user_id, $neighbor->user_id];
+        $this->assertEqualsCanonicalizing($expected, $discovery->search($request, $family, 'Charles')->pluck('user_id')->all());
+        $this->assertEqualsCanonicalizing($expected, $suggestions->topMatchesForRequest($request)->pluck('user_id')->all());
+        $this->assertNotNull($discovery->caregiver($request, $family, $charles->user_id));
 
-        $this->get(route('caregivers.show', ['slug' => $excluded->slug]))
+        $this->get(route('caregivers.show', ['slug' => $charles->slug]))
             ->assertOk()
             ->assertSeeText('Charles P.');
-        $this->assertSame('active', $excluded->fresh()->status);
+        $this->assertSame('active', $charles->fresh()->status);
 
-        config(['marketplace.caregiver_discovery_excluded_slugs' => []]);
+        config()->push('marketplace.caregiver_discovery_excluded_slugs', $neighbor->slug);
 
-        $this->assertCount(2, $discovery->search($request, $family, 'Charles'));
-        $this->assertCount(2, $suggestions->topMatchesForRequest($request));
+        $this->assertSame([$charles->user_id], $discovery->search($request, $family, 'Charles')->pluck('user_id')->all());
+        $this->assertSame([$charles->user_id], $suggestions->topMatchesForRequest($request)->pluck('user_id')->all());
+        $this->assertNull($discovery->caregiver($request, $family, $neighbor->user_id));
     }
 
     public function test_missing_slugs_are_generated_without_loading_the_user_and_existing_urls_stay_stable(): void
@@ -150,7 +156,7 @@ class CaregiverDiscoveryExclusionTest extends TestCase
         }
     }
 
-    private function excludedCaregiver(): CaregiverProfile
+    private function charles(): CaregiverProfile
     {
         return $this->caregiver('Charles Petrini-Poli', [
             'slug' => 'charles-petrini-poli-17',

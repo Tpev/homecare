@@ -143,6 +143,7 @@ class MarketingPagesController extends Controller
 
         return CaregiverProfile::query()
             ->discoverable()
+            ->whereNotIn('caregiver_profiles.slug', config('marketplace.homepage_featured_caregiver_excluded_slugs', []))
             ->with(['user', 'skills', 'languages', 'availabilities'])
             ->where('status', 'active')
             ->where('is_accepting_new_clients', true)

@@ -8,7 +8,9 @@ return [
         'customer-success@carelolo.com',
     ],
     // Manual discovery exclusions. Profiles and existing care relationships remain available.
-    'caregiver_discovery_excluded_slugs' => [
+    'caregiver_discovery_excluded_slugs' => [],
+    // Keep these profiles eligible for search, invitations and recommendations.
+    'homepage_featured_caregiver_excluded_slugs' => [
         'charles-petrini-poli-17',
     ],
     'family_prelaunch_auto_applicants' => [
