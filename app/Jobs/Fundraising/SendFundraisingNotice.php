@@ -74,15 +74,18 @@ final class SendFundraisingNotice implements ShouldBeEncrypted, ShouldQueue
 
     private function founderAddress(): string
     {
-        $allowed = array_values(array_unique(config('fundraising.founder_ids', [])));
-        $id = (string) (config('fundraising.notification_founder_id') ?: (count($allowed) === 1 ? $allowed[0] : ''));
-        if ($id === '' || ! in_array($id, $allowed, true)) {
+        $id = (string) config('fundraising.notification_founder_id');
+        if ($id === '' || ! in_array($id, config('fundraising.founder_ids', []), true)) {
             throw new RuntimeException('Select one authorized fundraising administrator for alerts.');
         }
 
-        $address = StaffAccess::allowed(User::query())->whereKey($id)->where('role', 'admin')->value('email');
-        if (! $address) {
+        if (! StaffAccess::allowed(User::query())->whereKey($id)->where('role', 'admin')->exists()) {
             throw new RuntimeException('The fundraising alert recipient must be an active administrator.');
+        }
+
+        $address = config('fundraising.notification_email');
+        if (! is_string($address) || ! filter_var($address, FILTER_VALIDATE_EMAIL) || StaffAccess::blocksEmail($address)) {
+            throw new RuntimeException('The private fundraising alert address is invalid or blocked.');
         }
 
         return $address;

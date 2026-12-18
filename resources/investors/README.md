@@ -17,7 +17,7 @@ The investor sees a confirmation and can manage their non-binding reservation in
 ## Opening the first round
 
 1. On the existing production server, run `cd /var/www/homecare && ./deploy.sh` following the [normal deployment procedure](../../docs/deployment/zero-downtime-deployments.md#normal-deployment). The [migration](../../database/migrations/2026_12_18_180000_create_fundraising_tables.php) creates an empty draft. Later deployments preserve the round’s status. No fundraising environment variables, Nginx edits or separate server are needed.
-2. Sign in to the [founder dashboard](https://carelolo.com/admin/fundraising) with LoLo’s existing owner account. The [fundraising configuration](../../config/fundraising.php) restricts management to user ID 1, who must remain an active, unblocked administrator. Founder alerts go to that account’s login email.
+2. Sign in to the [founder dashboard](https://carelolo.com/admin/fundraising) with account 1 or 2. Both accounts have full management access while they remain active, unblocked administrators. The [fundraising configuration](../../config/fundraising.php) sends founder alerts only to the private inbox designated for admin 1. Neither dashboard login email receives a copy.
 3. Review the terms and select **Open round**, then confirm. The [investor link](https://carelolo.com/investor/first) returns 404 while the round is in draft. Opening the round makes the access form available. The materials still require individual approval.
 4. Before sharing the link, try it in a private window with an inbox you control. Verify the one-time code, check the founder alert, approve the request and verify the approval email. Revoke the test account’s access when finished.
 
@@ -29,7 +29,7 @@ The room uses the app’s existing HTTPS origin, server-side sessions, cache, tr
 
 ## Notification privacy
 
-The founder receives a dashboard link for each new verified request and each new or changed reservation amount. A repeat login, duplicate submission, note-only edit or withdrawal sends no alert. The emails omit investor names, email addresses, amounts, notes and questions. Opening the dashboard requires an active staff account on the founder list.
+Admin 1 receives a dashboard link for each new verified request and each new or changed reservation amount, regardless of which admin handles the request. A repeat login, duplicate submission, note-only edit or withdrawal sends no alert. The emails omit investor names, email addresses, amounts, notes and questions. Delivery requires admin 1 to retain dashboard access and the designated inbox to remain unblocked. A delivery failure never redirects alerts to either login email.
 
 Approving a request sends the investor a link to the round’s sign-in page. The URL contains no credential or investor ID. The original verified session can open the approved round. A different browser must verify an approved email address using a six-digit code that expires after ten minutes. Approval is rechecked when opening the room, requesting its materials or submitting an action. Revocation prevents further requests, but cannot retract copies of content already seen.
 

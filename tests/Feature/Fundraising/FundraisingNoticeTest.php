@@ -31,8 +31,8 @@ final class FundraisingNoticeTest extends TestCase
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, role TEXT, access_revoked_at DATETIME)');
         DB::statement('CREATE TABLE staff_access_blocks (kind TEXT, value TEXT)');
         DB::table('users')->insert([
-            ['id' => 1, 'role' => 'admin', 'email' => 'founder@example.test'],
-            ['id' => 778, 'role' => 'admin', 'email' => 'other@example.test'],
+            ['id' => 1, 'role' => 'admin', 'email' => 'owner-login@example.test'],
+            ['id' => 2, 'role' => 'admin', 'email' => 'other@example.test'],
         ]);
         (require database_path('migrations/2026_12_18_180000_create_fundraising_tables.php'))->up();
         $this->store = new FundraisingStore;
@@ -57,10 +57,11 @@ final class FundraisingNoticeTest extends TestCase
             $this->postJson('/investor/first/actions', ['type' => 'reserve', 'amount' => 10000, 'note' => $note])->assertOk();
         }
 
+        $inbox = config('fundraising.notification_email');
         $expected = [
-            ['request', 'founder@example.test', '/admin/fundraising#founder/first/requests'],
+            ['request', $inbox, '/admin/fundraising#founder/first/requests'],
             ['approved', 'taylor@example.test', '/investor/first?returning=1'],
-            ['reservation', 'founder@example.test', '/admin/fundraising#founder/first/reservations'],
+            ['reservation', $inbox, '/admin/fundraising#founder/first/reservations'],
         ];
         $notices = Mail::sent(FundraisingNotice::class)->values();
         $this->assertCount(3, $notices);
@@ -81,6 +82,7 @@ final class FundraisingNoticeTest extends TestCase
         }
 
         $this->postJson('/investor/first/actions', ['type' => 'reserve', 'amount' => 15000])->assertOk();
+        $this->assertTrue(Mail::sent(FundraisingNotice::class)->last()->hasTo($inbox));
         $this->postJson('/investor/first/actions', ['type' => 'withdraw'])->assertOk();
         Mail::assertSent(FundraisingNotice::class, 4);
     }
@@ -100,7 +102,8 @@ final class FundraisingNoticeTest extends TestCase
         $code = Mail::sent(InvestorAccessCode::class)->sole()->code;
         $this->post('/investor/first/verify', ['code' => $code])->assertSessionHasErrors('email');
         $this->get($notice->url)->assertViewIs('investors.access');
-        $this->withSession(['fundraising.investors.first' => $id])->get($notice->url)->assertViewIs('investors.room');
+        $this->withSession(['fundraising.investors.first' => $id])->get($notice->url)->assertViewIs('investors.room')
+            ->assertDontSee(config('fundraising.notification_email'));
         $this->access($id, 'declined');
         $this->get($notice->url)->assertViewIs('investors.access');
     }
@@ -125,17 +128,29 @@ final class FundraisingNoticeTest extends TestCase
 
     public function test_only_the_selected_active_authorized_founder_can_receive_alerts(): void
     {
-        config(['fundraising.founder_ids' => ['1', '778'], 'fundraising.notification_founder_id' => '778']);
+        config(['fundraising.notification_email' => 'alerts@example.test']);
         $this->store->identify('first', 'first@example.test', 'One');
-        Mail::assertSent(FundraisingNotice::class, fn ($notice) => $notice->hasTo('other@example.test'));
-        DB::table('users')->where('id', 778)->update(['access_revoked_at' => now()]);
+        Mail::assertSent(FundraisingNotice::class, fn ($notice) => $notice->hasTo('alerts@example.test'));
+        DB::table('users')->where('id', 1)->update(['access_revoked_at' => now()]);
         $this->store->identify('first', 'second@example.test', 'Two');
-        config(['fundraising.founder_ids' => ['1']]);
+        DB::table('users')->where('id', 1)->update(['access_revoked_at' => null]);
+        config(['fundraising.founder_ids' => ['2']]);
         $this->store->identify('first', 'third@example.test', 'Three');
-        config(['fundraising.notification_founder_id' => '1', 'mail.default' => 'log']);
+        config(['fundraising.founder_ids' => ['1', '2'], 'mail.default' => 'log']);
         $this->store->identify('first', 'fourth@example.test', 'Four');
         Mail::assertSent(FundraisingNotice::class, 1);
         $this->assertDatabaseCount('fundraising_investors', 4);
+    }
+
+    public function test_blocked_or_missing_alert_inbox_never_falls_back_to_a_login_email(): void
+    {
+        config(['fundraising.notification_email' => 'blocked@example.test']);
+        DB::table('staff_access_blocks')->insert(['kind' => 'email', 'value' => 'blocked@example.test']);
+        $this->store->identify('first', 'first@example.test', 'One');
+        config(['fundraising.notification_email' => null]);
+        $this->store->identify('first', 'second@example.test', 'Two');
+        Mail::assertNothingSent();
+        $this->assertDatabaseCount('fundraising_investors', 2);
     }
 
     private function access(string $id, string $status): void

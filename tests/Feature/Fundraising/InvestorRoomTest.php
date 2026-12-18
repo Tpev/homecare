@@ -74,8 +74,9 @@ class InvestorRoomTest extends TestCase
         DB::table('users')->insert([
             ['id' => 1, 'email' => 'owner@example.test', 'role' => 'caregiver'],
             ['id' => 2, 'email' => 'staff@example.test', 'role' => 'admin'],
+            ['id' => 3, 'email' => 'other@example.test', 'role' => 'admin'],
         ]);
-        $this->actingAs(User::findOrFail(2))->get('/admin/fundraising')->assertForbidden();
+        $this->actingAs(User::findOrFail(3))->get('/admin/fundraising')->assertForbidden();
         $this->postJson('/admin/fundraising/actions', $this->openRound())->assertForbidden();
         $user = User::findOrFail(1);
         $this->actingAs($user)->get('/admin/fundraising')->assertForbidden();
@@ -95,6 +96,12 @@ class InvestorRoomTest extends TestCase
         $this->postJson('/admin/fundraising/actions', $this->openRound())
             ->assertOk()->assertJsonPath('rounds.0.status', 'open');
         $this->get('/investor/first')->assertViewIs('investors.access');
+
+        $this->actingAs(User::findOrFail(2))->get('/admin/fundraising')->assertOk()
+            ->assertSee('data-mode="management"', false)->assertDontSee(config('fundraising.notification_email'));
+        $this->get('/admin/fundraising/assets/founder')->assertOk();
+        $this->postJson('/admin/fundraising/actions', ['type' => 'status', 'roundId' => 'first', 'status' => 'closed'])
+            ->assertOk()->assertJsonPath('rounds.0.status', 'closed');
     }
 
     public function test_investor_session_is_scoped_and_access_is_rechecked_for_assets_and_writes(): void

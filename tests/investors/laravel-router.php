@@ -73,7 +73,11 @@ if (! $app->environment('testing') || config('mail.default') !== 'array'
     throw new RuntimeException('Unexpected investor test environment.');
 }
 // This isolated fixture uses a different administrator from the live app.
-config(['fundraising.founder_ids' => ['777']]);
+config([
+    'fundraising.founder_ids' => ['777'],
+    'fundraising.notification_founder_id' => '777',
+    'fundraising.notification_email' => 'founder@example.test',
+]);
 Vite::useHotFile($dir.'/hot');
 if (! file_exists($dir.'/ready')) {
     DB::transaction(function () {
