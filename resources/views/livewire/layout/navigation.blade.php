@@ -150,8 +150,13 @@ new class extends Component
         $customerCareLink = [
             'label' => 'Customer Success',
             'href' => route('customer-care.index'),
-            'active' => request()->routeIs('customer-care.*') && ! request()->routeIs('customer-care.gifts'),
+            'active' => request()->routeIs('customer-care.*') && ! request()->routeIs('customer-care.gifts', 'customer-care.contact-center*'),
         ];
+        $contactCenterLinks = $user?->canUseContactCenter() ? [[
+            'label' => 'Contact Center',
+            'href' => route('customer-care.contact-center'),
+            'active' => request()->routeIs('customer-care.contact-center*'),
+        ]] : [];
         $giftPurchasesLink = [
             'label' => 'Gift card purchases',
             'href' => route('customer-care.gifts'),
@@ -164,6 +169,7 @@ new class extends Component
         ];
         $customerCareNavLinks = [
             $customerCareLink,
+            ...$contactCenterLinks,
             ...($user?->canAccessCareRequests() ? [[
                 'label' => 'Care requests', 'href' => route('admin.requests.index'),
                 'active' => request()->routeIs('admin.requests.*'),
@@ -241,7 +247,7 @@ new class extends Component
             ],
             'care' => [
                 'label' => 'Care operations',
-                'active' => $customerCareLink['active'] || request()->routeIs('admin.requests.*')
+                'active' => $customerCareLink['active'] || request()->routeIs('customer-care.contact-center*', 'admin.requests.*')
                     || request()->routeIs('admin.care-plans.*')
                     || request()->routeIs('admin.care-assistance.*')
                     || request()->routeIs('admin.caregivers.reviews')
@@ -249,6 +255,7 @@ new class extends Component
                     || request()->routeIs('admin.notifications.*'),
                 'items' => [
                     $customerCareLink,
+                    ...$contactCenterLinks,
                     [
                         'label' => 'Admin Requests',
                         'href' => route('admin.requests.index'),

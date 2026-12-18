@@ -1,15 +1,20 @@
 <?php
 
 use App\Http\Controllers\CareCleanupController;
+use App\Http\Controllers\ContactCenterCardController;
 use App\Http\Controllers\CustomerCareController;
 use App\Http\Middleware\CareHoursPrivacyHeaders;
 use App\Http\Middleware\EnsureCustomerCareAccess;
+use App\Livewire\CustomerCare\ContactCenter;
 use Illuminate\Support\Facades\Route;
 
 // Dedicated CS workflow access; existing administrator billing/refund routes stay administrator-only.
 Route::middleware(['auth', EnsureCustomerCareAccess::class, CareHoursPrivacyHeaders::class])
     ->prefix('admin/customer-care')->name('customer-care.')->group(function (): void {
         Route::get('/', [CustomerCareController::class, 'index'])->name('index');
+        Route::get('/contact-center', ContactCenter::class)->name('contact-center');
+        Route::get('/contact-center/{type}/{id}', ContactCenterCardController::class)
+            ->whereIn('type', ['lead', 'caregiver'])->whereNumber('id')->name('contact-center.card');
         Route::get('/cleanup', [CareCleanupController::class, 'index'])->name('cleanup');
         Route::get('/requests/{requestId}/cleanup', [CareCleanupController::class, 'archive'])->whereNumber('requestId')->name('cleanup.archive');
         Route::post('/cleanup/preview', [CareCleanupController::class, 'preview'])->middleware('throttle:30,1')->name('cleanup.preview');

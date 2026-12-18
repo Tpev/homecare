@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SmsMessage;
 use App\Services\Messaging\SmsMediaService;
+use App\Support\StaffAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -13,7 +14,7 @@ class SmsMediaController extends Controller
     public function show(Request $request, SmsMessage $message, int $index, SmsMediaService $media)
     {
         $actor = $request->user()?->fresh();
-        abort_unless($actor && ($actor->isAdministrator()
+        abort_unless($actor && StaffAccess::allowsUser($actor) && ($actor->canUseContactCenter()
             || ($message->lead_id && $actor->canAccessCrm())
             || ($message->caregiver_user_id && $actor->canAccessCaregiverCrm())), 403);
 

@@ -7,7 +7,9 @@ use App\Jobs\SendIncomingSmsAlert;
 use App\Models\Lead;
 use App\Models\SmsMessage;
 use App\Models\User;
+use App\Services\ContactCenter\ThreadHistory;
 use App\Services\Screening\CaregiverWorkEligibility;
+use App\Support\StaffAccess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -36,6 +38,65 @@ class LeadSmsService
         return $this->sendRecorded(null, null, $actor, trim($body), $to, TwilioSmsClient::normalizePhone($from), $requestKey, $uploads);
     }
 
+    public function canReplyTo(SmsMessage $anchor): bool
+    {
+        return $this->replyPhones($anchor) !== null;
+    }
+
+    public function sendFromContactCenter(User $actor, SmsMessage $anchor, string $body, string $requestKey, array $attachments = []): SmsMessage
+    {
+        $actor = $actor->fresh();
+        abort_unless($actor?->canUseContactCenter() && StaffAccess::allowsUser($actor), 403);
+
+        // A reply always uses the persisted endpoints, even if a CRM phone or contact label changes.
+        $stored = SmsMessage::findOrFail($anchor->getKey());
+        $phones = $this->replyPhones($stored);
+        if (! $phones || $phones !== $this->replyPhones($anchor)) {
+            throw ValidationException::withMessages(['send' => 'This conversation is unavailable for replies on the configured SMS line.']);
+        }
+        [$from, $to] = $phones;
+        if (Lead::whereNotNull('do_not_contact_at')->where(function ($query) use ($stored, $to) {
+            $query->where('sms_phone', $to)
+                ->orWhere(fn ($legacy) => $legacy->whereNull('sms_phone')->whereRaw(ThreadHistory::canonicalPhoneSql('phone').' = ?', [$to]));
+            if ($stored->lead_id) {
+                $query->orWhere('id', $stored->lead_id);
+            }
+        })->exists()) {
+            throw ValidationException::withMessages(['send' => 'This contact is marked do not contact.']);
+        }
+
+        // A STOP may predate a CRM match, so check the phone pair independently of the contact.
+        $preference = app(ThreadHistory::class)->forPair($from, $to)
+            ->where('direction', SmsMessage::DIRECTION_INCOMING)
+            ->whereIn(DB::raw('UPPER(TRIM(body))'), ['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'START', 'UNSTOP'])
+            ->orderByRaw('COALESCE(received_at, created_at) DESC')->orderByDesc('id')->value('body');
+        if ($preference !== null && ! in_array(strtoupper(trim($preference)), ['START', 'UNSTOP'], true)) {
+            throw ValidationException::withMessages(['send' => 'This number has opted out of text messages.']);
+        }
+
+        return $this->sendRecorded(null, null, $actor, trim($body), $to, $from, $requestKey, $attachments, caregiverOnly: false);
+    }
+
+    /** @return array{string, string}|null LoLo line followed by the external number. */
+    private function replyPhones(SmsMessage $anchor): ?array
+    {
+        if (! in_array($anchor->direction, [SmsMessage::DIRECTION_INCOMING, SmsMessage::DIRECTION_OUTGOING], true)) {
+            return null;
+        }
+        // The general phone normalizer strips letters. Never turn a channel address into a different SMS thread.
+        foreach ([$anchor->from_phone, $anchor->to_phone] as $phone) {
+            if (! preg_match('~^\+?[0-9 ()/\.\-\t\x{00A0}]+$~uD', trim((string) $phone))) {
+                return null;
+            }
+        }
+        $incoming = $anchor->direction === SmsMessage::DIRECTION_INCOMING;
+        $from = TwilioSmsClient::validPhone($incoming ? $anchor->to_phone : $anchor->from_phone);
+        $to = TwilioSmsClient::validPhone($incoming ? $anchor->from_phone : $anchor->to_phone);
+
+        return $from && $to && $from !== $to && $from === TwilioSmsClient::validPhone(config('services.twilio.sms_from'))
+            ? [$from, $to] : null;
+    }
+
     public function sendPaymentRecovery(User $actor, \App\Models\PaymentRecoveryLink $link, string $body, string $requestKey): SmsMessage
     {
         \App\Services\CustomerCare\CustomerCareAccess::authorize($actor);
@@ -50,7 +111,7 @@ class LeadSmsService
         }
         $lead = Lead::where('family_account_id', $link->family_account_id)->where('sms_phone', $to)->first();
         $message = $this->sendRecorded($lead, $lead ? 'lead_id' : null, $actor, trim($body), $to,
-            TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from')), $requestKey, [], linkUnknownToCaregiver: false);
+            TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from')), $requestKey, [], linkByPhone: false);
         $link->update(['sms_message_id' => $message->id]);
 
         return $message;
@@ -111,7 +172,7 @@ class LeadSmsService
         return $this->sendRecorded($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $uploads);
     }
 
-    private function sendRecorded(Lead|User|null $recipient, ?string $ownerKey, User $actor, string $body, string $to, string $from, string $requestKey, array $uploads, bool $linkUnknownToCaregiver = true): SmsMessage
+    private function sendRecorded(Lead|User|null $recipient, ?string $ownerKey, User $actor, string $body, string $to, string $from, string $requestKey, array $uploads, bool $linkByPhone = true, bool $caregiverOnly = true): SmsMessage
     {
         $mediaService = app(SmsMediaService::class);
         $descriptions = $mediaService->describeUploads($uploads);
@@ -132,8 +193,8 @@ class LeadSmsService
         $payloadKey = hash('sha256', $from."\0".$to."\0".$body."\0".json_encode($fingerprint));
         $storedMedia = [];
         try {
-            $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkUnknownToCaregiver, &$storedMedia) {
-                return DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkUnknownToCaregiver, &$storedMedia): SmsMessage {
+            $message = Cache::lock('crm-sms:send:'.$payloadKey, 30)->block(5, function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkByPhone, $caregiverOnly, &$storedMedia) {
+                return DB::transaction(function () use ($recipient, $ownerKey, $actor, $body, $to, $from, $requestKey, $mediaService, $descriptions, $fingerprint, $uploads, $linkByPhone, $caregiverOnly, &$storedMedia): SmsMessage {
                     $existing = SmsMessage::query()->where('request_key', $requestKey)->first();
                     if ($existing) {
                         abort_unless((! $ownerKey || $existing->{$ownerKey} === $recipient->id) && $existing->sent_by_user_id === $actor->id, 403);
@@ -176,8 +237,8 @@ class LeadSmsService
                     }
                     if ($ownerKey) {
                         $this->history->recordActivity($message);
-                    } elseif ($linkUnknownToCaregiver) {
-                        $this->history->linkByPhone($message, caregiverOnly: true);
+                    } elseif ($linkByPhone) {
+                        $this->history->linkByPhone($message, caregiverOnly: $caregiverOnly);
                     }
 
                     return $message;
@@ -214,7 +275,7 @@ class LeadSmsService
             return $message->refresh();
         }
 
-        DB::transaction(function () use ($message, $payload, $recipient): void {
+        DB::transaction(function () use ($message, $payload, $recipient, $caregiverOnly): void {
             $locked = SmsMessage::query()->lockForUpdate()->findOrFail($message->id);
             $raw = $locked->raw_payload ?? [];
             $locked->fill([
@@ -230,9 +291,8 @@ class LeadSmsService
                 $locked->error_message = $payload['error_message'] ?? null;
             }
             $locked->save();
-            if ($recipient instanceof Lead) {
-                $recipient->update(['last_contacted_at' => now()]);
-            }
+            $lead = $recipient instanceof Lead ? $recipient : (! $caregiverOnly && $locked->lead_id ? $locked->lead : null);
+            $lead?->update(['last_contacted_at' => now()]);
         });
 
         return $message->refresh();
