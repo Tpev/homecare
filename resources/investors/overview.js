@@ -213,6 +213,20 @@ function opportunitySection() {
                 <p><b>LoLo</b>Two caregivers have applied for Friday. Would you like to see their profiles?</p>
                 <p>Yes, please.</p>
             </figure>
+            <div class="visit-safeguards">
+                <div>
+                    <h4>${icon('shield', 19)} Caregiver screening</h4>
+                    <p>LoLo combines bank-grade identity verification with automated background checks. Caregivers verify their identity with a photo ID and a selfie.</p>
+                </div>
+                <div>
+                    <h4>${icon('pin', 19)} Secure billing</h4>
+                    <p>Caregivers use GPS to clock in and out securely. LoLo records the exact time and location of both events so we can verify the hours billed to families.</p>
+                </div>
+                <div>
+                    <h4>${icon('users', 19)} Two-way ratings</h4>
+                    <p>After each visit, families and caregivers can rate each other. Their feedback helps us curate the caregiver network and improve future matches.</p>
+                </div>
+            </div>
         </div>
         <details class="method">
             <summary>Sources &amp; rate comparisons ${icon('down')}</summary>

@@ -114,6 +114,17 @@
 .text-example p { justify-self: end; max-width: 84%; background: var(--green); color: white; font-size: 15px; line-height: 1.45; margin: 0; padding: 12px 17px; border-radius: 20px 20px 4px 20px }
 .text-example p:nth-of-type(2) { justify-self: start; background: white; color: var(--ink); border-radius: 20px 20px 20px 4px }
 .text-example b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 3px }
+.visit-safeguards {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(20px, 3vw, 42px);
+    padding-top: clamp(22px, 2.4vw, 34px);
+    border-top: 1px solid #c8dacc;
+}
+.visit-safeguards h4 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--green); font-size: 16px; font-weight: 650; letter-spacing: -.02em }
+.visit-safeguards h4 svg { flex-shrink: 0 }
+.visit-safeguards p { margin-top: 8px; font-size: 15px; line-height: 1.6 }
 .opportunity .method { grid-column: 1 / -1; margin-top: 0; border-bottom: 0 }
 .opportunity .method summary { padding-bottom: 0 }
 .evidence { border-top: 1px solid #d5dad3; padding-top: 24px; margin-top: 26px; display: flex; align-items: flex-start; gap: 20px; font-size: 15px; color: var(--green) }
@@ -277,6 +288,8 @@
     .chapter.opportunity { grid-template-columns: 1fr; row-gap: 22px }
     .care-by-text, .community-care { grid-template-columns: 1fr; gap: 22px; padding: 24px 20px }
     .care-by-text { margin: 0 }
+    .visit-safeguards { grid-template-columns: 1fr }
+    .visit-safeguards p { margin-top: 6px }
     .care-by-text h3, .community-care h3 { font-size: 26px }
     .text-example p { font-size: 14px; padding: 11px 14px; line-height: 1.45; margin: 0 }
     .text-example figcaption { font-size: 10px; letter-spacing: .08em }
