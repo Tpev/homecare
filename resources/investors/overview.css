@@ -1,0 +1,348 @@
+/* The investor overview reads as one continuous document below the round. */
+.overview-story {
+    --gutter: clamp(24px, 4vw, 58px);
+    --space: clamp(50px, 5.6vw, 82px);
+    --clay: #a64e37;
+    margin-top: 20px;
+}
+.chapter-nav {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 68px;
+    margin-bottom: -1px;
+    border-bottom: 1px solid #d9dfd6;
+    background: var(--paper);
+}
+.chapter-nav [role=navigation] { display: flex; align-self: stretch; gap: clamp(16px, 2.45vw, 37px) }
+.chapter-nav a { display: flex; align-items: center; gap: 7px; color: #57685f; font-size: 14px; font-weight: 530; position: relative; white-space: nowrap }
+.chapter-nav a:hover, .chapter-nav a[aria-current], .chapter-nav .round-link { color: var(--green) }
+.chapter-nav a[aria-current] { font-weight: 670 }
+.chapter-nav a[aria-current]::after { content: ''; position: absolute; bottom: -1px; inset-inline: 0; height: 3px; border-radius: 2px; background: var(--accent) }
+.chapter-nav .round-link { font-size: 13px; font-weight: 590 }
+.round-link svg { transform: rotate(-90deg) }
+.chapter-nav select { display: none }
+
+.chapter { scroll-margin-top: 67px; padding-block: var(--space); outline: none }
+.chapter h2 { font-size: clamp(34px, 3.15vw, 48px); line-height: 1.09; letter-spacing: -.036em }
+.chapter h3 { margin: 0; line-height: 1.3; font-weight: 580; letter-spacing: -.028em; font-size: 20px }
+.chapter p { font-size: 16px; line-height: 1.72; color: #465e53; margin-top: 17px }
+.chapter p strong { color: var(--ink) }
+.chapter-label { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em; color: var(--green) }
+.chapter-label > span { display: inline-flex; gap: 10px; align-items: center; color: var(--clay) }
+.chapter-label > span::after { content: ''; width: 28px; height: 1px; background: #d49880 }
+.executive, .opportunity, .business, .next-phase { display: grid; align-items: center; grid-template-columns: 1fr 1fr; gap: clamp(46px, 7vw, 106px) }
+.executive { grid-template-columns: 1.55fr 1fr; padding-top: calc(var(--space) * .75) }
+.executive aside { padding-left: var(--gutter); border-left: 1px solid #d2dacf }
+.executive strong { display: inline-block; position: relative; font: 475 clamp(70px, 6.4vw, 95px)/.93 var(--serif); color: var(--green); letter-spacing: -.065em; margin-bottom: .14em }
+.executive strong svg { position: absolute; width: 103%; top: 100%; color: #d68660 }
+.executive aside p { max-width: 380px; font-size: 19px; line-height: 1.5; letter-spacing: -.016em; font-weight: 480; color: var(--green); margin-block: 12px }
+.source-list { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 18px }
+.source { display: inline; color: #245c49; font-weight: 510; font-size: 13px; text-decoration: underline; text-decoration-color: #9fb6aa; text-underline-offset: 3px; line-height: 1.6 }
+.source:hover { color: var(--clay); text-decoration-color: currentColor }
+.source svg { display: inline-block; vertical-align: middle; transform: none }
+
+.market, .business, .progress-story, .next-phase { border-top: 1px solid #d9dfd6 }
+.market { padding-bottom: 0 }
+.market > p { max-width: 840px }
+.market > .source { display: inline-block; margin-top: 10px }
+.market-estimates { margin-top: 24px; border-radius: var(--radius); background: #193f35; color: #f9f8ed; padding: 28px clamp(28px, 3.2vw, 48px) }
+.market-basis { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; justify-content: space-between }
+.market-basis h3 { font: 495 clamp(24px, 2.1vw, 31px)/1.2 var(--serif) }
+.market-basis span { font-size: 14px; color: #ceded5 }
+.market-basis b { color: #fffaf1; font-weight: 600 }
+.market-tiers { --column: clamp(24px, 3vw, 44px); display: grid; grid-template-columns: repeat(3, 1fr); margin: 24px 0 20px; border-block: 1px solid #45655a; padding-block: 30px }
+.market-tier { padding-right: var(--column) }
+.market-tier + .market-tier { border-left: 1px solid #45655a; padding-left: var(--column) }
+.market-tier:last-child { padding-right: 0 }
+.market-tier h4 { display: flex; align-items: baseline; gap: 4px 10px; margin: 0; color: #d3e2d9; font-size: 13px; font-weight: 450 }
+.market-tier h4 b { font-size: 14px; letter-spacing: .06em; color: #fac0a0 }
+.market-tier strong, .market-target div b { display: block; font: 470 clamp(38px, 4.5vw, 65px)/1.1 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -.045em; margin: 15px 0 13px }
+.market-tier > div { font-size: 16px; font-weight: 590 }
+.market-tier small { font-size: 14px; line-height: 1.55; margin-top: 5px; max-width: 290px; color: #ceded5 }
+.market-target { display: grid; grid-template-columns: 1.45fr .8fr 1fr; gap: 14px 28px; align-items: center; font-size: 14px; color: #dbe8de; line-height: 1.5 }
+.market-target h4 { margin: 0 0 4px; font-size: 16px; font-weight: 590; color: #fffaf1 }
+.market-target div b { display: block; color: #fac0a0; font-size: 32px; margin: 0 0 4px }
+.market-target span { display: block }
+.metro-comparison { margin: 35px 0 6px }
+.metro-comparison h3 { font: 510 clamp(25px, 2.2vw, 32px)/1.2 var(--serif); text-wrap: balance }
+.metro-comparison p { max-width: 910px; margin-top: 12px }
+.metro-comparison table { width: 100%; margin-top: 18px; border-collapse: collapse; table-layout: fixed; font-size: 15px; font-variant-numeric: tabular-nums }
+.metro-comparison th, .metro-comparison td { text-align: right; padding: 10px 0 10px 12px; border-bottom: 1px solid #d9dfd6 }
+.metro-comparison th:first-child { text-align: left; padding-left: 0 }
+.metro-comparison th { font-weight: 560 }
+.metro-comparison thead { color: #53675c; font-size: 13px }
+.metro-comparison td span { display: block; position: relative; font-weight: 590; padding: 5px 9px; background: linear-gradient(to right, #dceade var(--volume), transparent var(--volume)); border-radius: 4px }
+.metro-comparison th:last-child { padding-right: 9px }
+.metro-comparison tbody tr:last-child { font-weight: 630; color: var(--green) }
+.metro-comparison tbody tr:last-child span { background: var(--green); color: white }
+.metro-comparison .market-note { font-size: 13px; color: #53675c; max-width: none; line-height: 1.55 }
+.metro-comparison .market-scale { border: 0; align-items: center; padding: 21px 24px; background: #f0f3ea; border-radius: var(--radius); line-height: 1.55; margin: 20px 0 8px }
+.market-scale > b { white-space: nowrap }
+.method .source-list { gap: 6px 16px; margin: 0 }
+.method { margin-top: 6px; border-color: #d9dfd6 }
+.method summary { padding: 16px 0 21px; font-size: 15px; color: var(--green) }
+.method > div { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; padding: 22px 0 34px }
+.method h3 { font-size: 17px }
+.method p { font-size: 14px; margin-top: 10px; padding-bottom: 10px }
+
+.chapter.opportunity { grid-template-columns: .87fr 1.13fr; align-items: start; row-gap: 18px }
+.opportunity p + h3, .opportunity .source-list + h3 { margin-top: 24px }
+.opportunity h3 + p { margin-top: 8px }
+.visit-rates { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; border-top: 1px solid #d5dad3; padding-top: 18px }
+.visit-rates dt { color: #53675c; font-size: 13px; font-weight: 550 }
+.visit-rates dd { color: var(--green); font: 510 clamp(26px, 2.7vw, 38px)/1.2 var(--serif); letter-spacing: -.04em; white-space: nowrap }
+.visit-rates + small { margin-top: 10px; font-size: 12px }
+.care-by-text, .community-care {
+    grid-column: 1 / -1;
+    display: grid;
+    align-items: center;
+    gap: var(--gutter);
+    padding: clamp(28px, 3.2vw, 46px) var(--gutter);
+    border-radius: var(--radius);
+}
+.care-by-text { grid-template-columns: 1.15fr 1fr; margin: 20px 0 8px; background: #e9f2ea }
+.care-by-text h3, .community-care h3 { font: 510 clamp(28px, 2.45vw, 37px)/1.12 var(--serif); letter-spacing: -.035em; text-wrap: balance }
+.care-by-text em { color: #2f7259; white-space: nowrap }
+.care-by-text h3 + p { margin-top: 18px }
+.text-example { display: grid; gap: 10px; margin: 0 auto; width: min(100%, 410px) }
+.text-example figcaption { justify-self: center; margin-bottom: 6px; color: #4a665a }
+.text-example p { justify-self: end; max-width: 84%; background: var(--green); color: white; font-size: 15px; line-height: 1.45; margin: 0; padding: 12px 17px; border-radius: 20px 20px 4px 20px }
+.text-example p:nth-of-type(2) { justify-self: start; background: white; color: var(--ink); border-radius: 20px 20px 20px 4px }
+.text-example b { display: block; font-size: 12px; color: var(--accent); margin-bottom: 3px }
+.opportunity .method { grid-column: 1 / -1; margin-top: 0; border-bottom: 0 }
+.opportunity .method summary { padding-bottom: 0 }
+.evidence { border-top: 1px solid #d5dad3; padding-top: 24px; margin-top: 26px; display: flex; align-items: flex-start; gap: 20px; font-size: 15px; color: var(--green) }
+.evidence > b { font: 520 45px/1 var(--serif); letter-spacing: -.05em; color: var(--clay) }
+.evidence .source { display: inline-block; margin-top: 8px; font-size: 12px }
+.economics { padding: clamp(24px, 3.2vw, 46px) }
+.economics .spread { margin-top: 14px; align-items: baseline }
+.economics h3 { font: 520 29px/1.2 var(--serif) }
+.economics .spread b { font-size: 34px; letter-spacing: -.04em }
+.economics p { font-size: 14px; margin-top: 0 }
+.split { margin: 22px 0 24px; background: #e4e9df; height: 24px; border-radius: 6px; overflow: hidden }
+.split div { height: 100%; background: #356e59; border-right: 3px solid white }
+.economics dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-top: 12px }
+.economics dt { color: var(--ink) }
+.economics dd { font-weight: 630; font-size: 18px }
+.economics small { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
+.chapter.business { row-gap: clamp(28px, 3.5vw, 50px) }
+.community-care { grid-template-columns: 2.4fr 1fr; background: #fff1df }
+.community-care .kicker { color: var(--clay); margin-bottom: 12px }
+.community-care .source { font: inherit; font-weight: 600 }
+.community-savings { padding-left: var(--gutter); border-left: 1px solid #e3c9af }
+.community-savings strong { font: 475 clamp(52px, 5vw, 76px)/1 var(--serif); color: var(--clay); letter-spacing: -.055em }
+.community-savings p { margin-top: 8px; font-size: 15px; line-height: 1.5 }
+.progress-story { --column: clamp(20px, 3.2vw, 48px) }
+.progress-heading { margin-bottom: 20px }
+.progress-heading .chapter-label { margin: 0 }
+.progress-story h3 a, .customer-reviews a span { display: inline-flex; gap: 8px; align-items: center }
+.progress-story h3 a:hover, .customer-reviews a:hover b { text-decoration: underline; text-underline-offset: 4px }
+.progress-story h3 a svg { opacity: .7 }
+.care-growth {
+    display: grid;
+    grid-template-columns: 1fr 1.21fr;
+    align-items: center;
+    gap: var(--column);
+    padding: clamp(30px, 3.1vw, 46px) var(--gutter);
+    border-radius: var(--radius);
+    background: #193f35;
+    color: #fffaf1;
+}
+.care-growth h2 { font-size: clamp(26px, 2.45vw, 37px); font-weight: 480; line-height: 1.16; max-width: 21ch }
+.care-growth h2 strong { display: block; font-size: clamp(72px, 7.6vw, 112px); letter-spacing: -.065em; line-height: .96; color: #fac0a0; font-weight: 460; margin-bottom: 14px }
+.volume-chart { border-left: 1px solid #517166; padding-left: var(--column) }
+.volume-chart .comparison { margin-top: 22px; color: #e2eee7 }
+.volume-chart .comparison b { color: #fffaf1; white-space: nowrap; font-size: 17px }
+.volume-chart .track { height: 17px; background: #36594f; margin-top: 9px }
+.volume-chart .comparison > div:last-child .track > div { background: #fac0a0 }
+.progress-breakdown { --column: clamp(16px, 2vw, 30px); display: grid; grid-template-columns: 1fr 1fr 1.18fr .92fr; margin-top: 36px }
+.progress-breakdown > div { padding-inline: var(--column); grid-row: span 3 }
+.progress-breakdown > div:first-child { padding-left: 0 }
+.progress-breakdown > div:last-child { padding-right: 0 }
+.progress-breakdown > div + div { display: grid; grid-template-rows: subgrid; border-left: 1px solid #d5dad3 }
+.progress-breakdown h3, .volume-chart h3 { font-size: clamp(16px, 1.35vw, 19px); letter-spacing: -.02em }
+.progress-breakdown strong { display: block; margin-top: 14px; font: 475 clamp(41px, 4.3vw, 64px)/1.08 var(--serif); color: var(--green); letter-spacing: -.05em }
+.progress-breakdown strong span { font-size: .55em; letter-spacing: -.035em }
+.progress-breakdown p { font-size: 15px; line-height: 1.55; margin-top: 8px }
+.progress-breakdown .comparison { margin-top: 19px; gap: 12px }
+.progress-breakdown .track { height: 9px; margin-top: 4px; background: #e5e9e1 }
+.progress-story > small { margin-top: 22px }
+.partner-update { display: flex; align-items: center; gap: 18px; margin: 28px 0 42px; padding: 21px 26px; border-radius: var(--radius); background: #f0edf5; color: #663b83 }
+.partner-update p { flex: 1; font-size: 18px; line-height: 1.45; color: #443750; margin: 0 }
+.partner-update p strong, .partner-update a { color: inherit }
+.progress-story .reviews-heading { font: 510 clamp(29px, 2.5vw, 38px)/1.2 var(--serif); letter-spacing: -.035em }
+.customer-reviews { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--column); margin-top: 20px }
+.customer-reviews figure { display: flex; flex-direction: column; margin: 0; border-top: 1px solid #d5dad3; padding-top: 21px }
+.customer-reviews figure > span { color: #af641d; font-size: 18px; letter-spacing: .14em }
+.customer-reviews blockquote { flex: 1; margin: 12px 0 22px; font: 440 clamp(20px, 1.7vw, 25px)/1.36 var(--serif); color: var(--green); letter-spacing: -.02em }
+.customer-reviews a { display: inline-grid; gap: 2px; font-size: 14px }
+.customer-reviews a span { color: #53675c; font-size: 13px; gap: 5px }
+.next-phase { align-items: start; grid-template-columns: 1fr 1.12fr }
+.milestone { display: flex; align-items: center; gap: 19px; margin: 30px 0 12px }
+.milestone > strong { font: 480 clamp(66px, 7vw, 100px)/1 var(--serif); letter-spacing: -.06em; color: #2f7259 }
+.milestone b { font-size: 18px }
+.milestone small { margin-top: 3px }
+.roadmap { list-style: none; margin: 0; padding: 0 }
+.roadmap li { padding: 0 0 30px 34px; position: relative; border-left: 1px solid #bdcec3 }
+.roadmap li:last-child { padding-bottom: 0; border-color: transparent }
+.roadmap li::before { content: ''; position: absolute; width: 11px; height: 11px; border-radius: 50%; top: 3px; left: -6px; background: #377b60; box-shadow: 0 0 0 5px var(--paper) }
+.roadmap li:last-child::before { background: #cf7756 }
+.roadmap .kicker { color: #597469; margin-bottom: 8px }
+.roadmap p { margin-top: 7px; font-size: 15px }
+.vision {
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    gap: 36px var(--gutter);
+    padding: var(--gutter);
+    border-radius: var(--radius);
+    background: #193f35;
+    color: #fffaf1;
+}
+.vision .chapter-label, .vision .chapter-label span { color: #fac0a0 }
+.vision h2 { font-size: clamp(38px, 4vw, 62px); line-height: 1.06 }
+.vision-copy p { color: #e0ece4; margin-top: 14px; line-height: 1.6 }
+.vision-copy p:first-child { font: 475 clamp(23px, 2vw, 30px)/1.28 var(--serif); color: #fffaf1; letter-spacing: -.02em; margin-top: 0 }
+.vision-actions { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-top: 1px solid #537066; padding-top: 28px }
+.vision-actions b { font-size: 18px }
+.vision-actions small { color: #d3e2d9; margin-top: 3px }
+.vision-actions .inline { gap: 24px }
+.vision-actions .btn { background: #fac0a0; color: var(--ink); min-height: 50px; font-size: 15px; padding-inline: 23px }
+.vision-actions .btn:hover:enabled { background: #ffdabf }
+.vision-actions .text-link { color: #fffaf1 }
+
+@media (max-width: 1080px) {
+    .progress-breakdown { grid-template-columns: 1fr 1.1fr 1fr }
+    .progress-breakdown > div:first-child { grid-column: 1 / -1; margin-bottom: 22px; padding: 0 0 22px; border-bottom: 1px solid #d5dad3 }
+    .progress-breakdown > div:nth-child(2) { border-left: 0; padding-left: 0 }
+    .chapter-nav [role=navigation] { gap: 18px }
+    .chapter-nav a { font-size: 13px }
+    .executive { grid-template-columns: 1.35fr 1fr }
+    .market-tier h4 { flex-direction: column }
+    .market-tier > div { font-size: 15px }
+    .market-tier small { font-size: 13px }
+    .market-target { gap: 14px; font-size: 13px }
+    .market-target h4 { font-size: 15px }
+}
+@media (max-width: 930px) {
+    .chapter-nav { min-height: 65px; gap: 10px }
+    .chapter-nav [role=navigation] { display: none }
+    .chapter-nav select { display: block; min-width: 0; max-width: 60%; padding: 9px 5px; font-weight: 570; border: 0; background-color: transparent; color: var(--green) }
+    .chapter-nav .round-link { font-size: 12px; gap: 4px }
+    .executive, .opportunity, .business, .next-phase { gap: 35px }
+    .market-tiers { --column: 16px }
+    .market-tier h4 { font-size: 12px }
+    .market-tier > div { font-size: 14px }
+    .vision { grid-template-columns: 1fr 1.2fr }
+    .vision-actions .inline { gap: 14px }
+}
+@media (max-width: 760px) {
+    .overview-story { margin-top: 12px; --space: 44px }
+    .chapter { scroll-margin-top: 64px }
+    .chapter h2 { font-size: clamp(29px, 6.9vw, 36px) }
+    .chapter p { font-size: 15px; line-height: 1.65; margin-top: 13px }
+    .chapter-label { margin-bottom: 14px; font-size: 10px }
+    .executive, .opportunity, .business, .next-phase, .method > div, .vision { grid-template-columns: 1fr; gap: 26px }
+    .executive aside { border: 0; padding: 0; display: grid; grid-template-columns: max-content 1fr; column-gap: 22px }
+    .executive strong { grid-row: span 2; font-size: 58px; align-self: center }
+    .executive aside p { font-size: 15px; margin: 0 0 6px; line-height: 1.45 }
+    .executive aside small { font-size: 11px }
+    .market-estimates { margin-top: 21px; padding: 22px 20px }
+    .market-basis { gap: 8px }
+    .market-basis h3 { text-wrap: balance }
+    .market-basis b { white-space: nowrap }
+    .market-basis span { font-size: 13px }
+    .market-tiers { display: block; border: 0; padding: 0; margin: 18px 0 0 }
+    .market-tier, .market-tier + .market-tier { padding: 17px 0; border-top: 1px solid #45655a; border-left: 0 }
+    .market-tier h4 { flex-direction: row; font-size: 12px }
+    .market-tier strong { font-size: 35px; margin: 8px 0 5px }
+    .market-tier small { max-width: none; margin-top: 3px }
+    .market-target { border-top: 1px solid #45655a; padding-top: 16px; grid-template-columns: .8fr 1.2fr; align-items: baseline }
+    .market-target div:first-child { grid-column: 1 / -1 }
+    .market-target div b { font-size: 28px }
+    .metro-comparison { margin-top: 26px }
+    .metro-comparison table { font-size: 13px }
+    .metro-comparison thead { font-size: 12px }
+    .metro-comparison th, .metro-comparison td { padding: 9px 0 9px 4px }
+    .metro-comparison th:last-child { padding-right: 4px }
+    .metro-comparison td span { padding-inline: 4px }
+    .metro-comparison th:nth-child(2), .metro-comparison td:nth-child(2) { display: none }
+    .metro-comparison th:first-child { width: 25% }
+    .method p, .roadmap p { font-size: 14px }
+    .method > div { padding: 10px 0 23px; gap: 22px }
+    .chapter.opportunity { grid-template-columns: 1fr; row-gap: 22px }
+    .care-by-text, .community-care { grid-template-columns: 1fr; gap: 22px; padding: 24px 20px }
+    .care-by-text { margin: 0 }
+    .care-by-text h3, .community-care h3 { font-size: 26px }
+    .text-example p { font-size: 14px; padding: 11px 14px; line-height: 1.45; margin: 0 }
+    .text-example figcaption { font-size: 10px; letter-spacing: .08em }
+    .community-savings { display: flex; align-items: center; gap: 16px; padding: 18px 0 0; border-left: 0; border-top: 1px solid #e3c9af }
+    .community-savings strong { font-size: 46px }
+    .community-savings p { font-size: 14px; margin: 0; line-height: 1.45 }
+    .visit-rates { gap: 8px }
+    .visit-rates dt { font-size: clamp(10px, 3.1vw, 12px) }
+    .visit-rates dd { font-size: clamp(21px, 6.4vw, 29px) }
+    .evidence { padding-top: 18px; margin-top: 20px; font-size: 14px; gap: 16px }
+    .evidence > b { font-size: 37px }
+    .metro-comparison .market-scale { flex-direction: column; align-items: start; padding: 18px; gap: 8px }
+    .economics { padding: 22px 18px }
+    .economics dt { font-size: 14px }
+    .progress-heading { margin-bottom: 15px }
+    .progress-heading .text-link { font-size: 12px; gap: 4px }
+    .care-growth { grid-template-columns: 1fr; gap: 24px; padding: 25px 21px }
+    .care-growth h2 { font-size: 26px }
+    .care-growth h2 strong { font-size: 66px; margin-bottom: 10px }
+    .volume-chart { border-left: 0; padding: 19px 0 0; border-top: 1px solid #517166 }
+    .volume-chart .comparison { margin-top: 14px; gap: 14px; font-size: 13px }
+    .volume-chart .comparison b { font-size: 15px }
+    .volume-chart .track { height: 13px; margin-top: 6px }
+    .progress-breakdown { margin-top: 24px }
+    .progress-breakdown h3 { font-size: 15px; text-wrap: balance }
+    .progress-breakdown strong { font-size: clamp(30px, 8.6vw, 42px); margin-top: 10px }
+    .progress-breakdown p { font-size: 14px }
+    .progress-breakdown .comparison { margin-top: 14px }
+    .partner-update { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; padding: 20px 16px; margin: 22px 0 32px }
+    .partner-update > svg { width: 28px; align-self: start }
+    .partner-update p { font-size: 16px }
+    .partner-update a { grid-column: 2 }
+    .customer-reviews { grid-template-columns: 1fr; gap: 22px; margin-top: 16px }
+    .customer-reviews figure { padding-top: 16px }
+    .customer-reviews blockquote { margin: 6px 0 14px; font-size: 21px }
+    .customer-reviews a { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: center }
+    .milestone { margin-top: 18px }
+    .roadmap { padding-left: 6px }
+    .roadmap li { padding: 0 0 23px 22px }
+    .roadmap p { margin-top: 7px }
+    .roadmap h3 { font-size: 18px }
+    .vision { gap: 20px; padding: 28px 22px }
+    .vision h2 { font-size: clamp(32px, 8vw, 44px) }
+    .vision-copy p:first-child { font-size: 22px }
+    .vision-actions { flex-direction: column; align-items: stretch; padding-top: 21px }
+    .vision-actions .inline { justify-content: center; gap: 16px }
+    .vision-actions .btn { flex: 1; padding-inline: 12px; white-space: normal; text-align: center }
+}
+@media (max-width: 480px) {
+    .milestone { gap: 12px }
+    .milestone b, .vision-actions b { font-size: 16px }
+    .vision-actions .btn { flex-basis: 100% }
+}
+@media (max-width: 620px) {
+    .progress-breakdown { grid-template-columns: 1fr 1fr }
+    .progress-breakdown > div:nth-child(3) { padding-right: 0 }
+    .progress-breakdown > div:last-child { grid-column: 1 / -1; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 18px; align-items: center; margin-top: 20px; padding: 20px 0 0; border-left: 0; border-top: 1px solid #d5dad3 }
+    .progress-breakdown > div:last-child strong { grid-area: 1 / 1 / 3; margin-top: 0 }
+    .progress-breakdown > div:last-child p { margin-top: 4px }
+}
+@media (max-width: 390px) {
+    .metro-comparison table { font-size: 12px }
+    .metro-comparison thead { font-size: 11px }
+}
+@media (min-width: 480px) and (max-width: 760px) {
+    .market-tier { display: grid; grid-template-columns: 1fr auto; column-gap: 22px; align-items: center }
+    .market-tier strong { grid-area: 1/2/4/3 }
+    .market-tier h4 { margin-bottom: 6px }
+}
