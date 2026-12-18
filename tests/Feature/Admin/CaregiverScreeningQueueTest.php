@@ -401,6 +401,96 @@ class CaregiverScreeningQueueTest extends TestCase
         $this->assertSame('reviewed_no_change', $review->fresh()->resolution);
     }
 
+    public function test_old_downloads_can_be_searched_and_approved_after_a_previous_age_failure_without_reimport(): void
+    {
+        $case = $this->makeCase('legacy', ['screening_legacy_at' => now(), 'screening_legacy_access' => true]);
+        $case->update([
+            'search_status' => 'error',
+            'search_error' => 'The nc_dac dataset is missing, invalid, or stale. Import a fresh validated snapshot before screening.',
+        ]);
+        $dac = $this->prepareSearch($case);
+        ScreeningDatasetImport::where('is_active', true)->update(['downloaded_at' => now()->subYear()]);
+        $sbi = ScreeningDatasetImport::where('source', 'nc_sbi')->sole();
+        ScreeningDatasetImport::create(['source' => 'nc_dac', 'status' => 'importing', 'is_active' => false]);
+
+        $component = Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(CaregiverReviewsQueue::class)
+            ->assertSee('Both sources are ready')->assertDontSee('Name search paused')
+            ->call('claim')->call('decide', 'approve')->assertHasErrors(['screening'])
+            ->call('search')->assertHasNoErrors()->assertDontSee('Both sources are ready');
+
+        $case->refresh();
+        $this->assertSame('completed', $case->search_status);
+        $this->assertNull($case->search_error);
+        $this->assertSame($dac->id, $case->source_versions['nc_dac']);
+        $this->assertSame($sbi->id, $case->source_versions['nc_sbi']);
+        $this->assertNull($case->decision);
+        $component->call('decide', 'approve')->assertHasNoErrors();
+        $this->assertSame('approve', $case->fresh()->decision);
+        $this->assertDatabaseCount('screening_dataset_imports', 3);
+    }
+
+    public function test_unvalidated_dac_blocks_review_until_replacement_and_a_new_search(): void
+    {
+        $case = $this->makeCase('initial', ['status' => 'under_review']);
+        $dac = $this->prepareSearch($case);
+        $dac->update(['validated_at' => null]);
+
+        $component = Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(CaregiverReviewsQueue::class)
+            ->call('claim')->call('search')->assertHasNoErrors()
+            ->assertSee('NC DAC')->assertSee('Invalid import')
+            ->call('decide', 'approve')->assertHasErrors(['screening']);
+
+        $this->assertSame('error', $case->fresh()->search_status);
+        $this->assertNull($case->fresh()->searched_at);
+        $this->assertNull($case->fresh()->decision);
+        $this->assertSame('under_review', $case->profile->fresh()->status);
+        $this->assertNull($case->profile->fresh()->screening_initial_approved_at);
+        $this->assertDatabaseHas('screening_audit_events', ['screening_case_id' => $case->id, 'event_type' => 'search_failed']);
+
+        $dac->update(['is_active' => false]);
+        $replacement = ScreeningDatasetImport::create([
+            'source' => 'nc_dac', 'status' => 'ready', 'is_active' => true, 'record_count' => 1,
+            'downloaded_at' => now(), 'validated_at' => now(), 'activated_at' => now(),
+        ]);
+        $component->call('$refresh')->assertSee('Both sources are ready')->assertDontSee('Invalid import')
+            ->call('decide', 'approve')->assertHasErrors(['screening'])
+            ->call('search')->assertHasNoErrors()->assertDontSee('Both sources are ready');
+
+        $case->refresh();
+        $this->assertSame('completed', $case->search_status);
+        $this->assertSame($replacement->id, $case->source_versions['nc_dac']);
+        $this->assertNotNull($case->searched_at);
+        $this->assertNull($case->search_error);
+        $this->assertNull($case->decision);
+        $this->assertSame('under_review', $case->profile->status);
+        $this->assertNull($case->profile->screening_initial_approved_at);
+    }
+
+    public function test_missing_sbi_reports_a_failed_import_without_showing_private_diagnostics_or_changing_access(): void
+    {
+        $case = $this->makeCase('legacy', ['screening_legacy_access' => true]);
+        ScreeningDatasetImport::create([
+            'source' => 'nc_dac', 'status' => 'ready', 'is_active' => true, 'record_count' => 1,
+            'downloaded_at' => now(), 'validated_at' => now(), 'activated_at' => now(),
+        ]);
+        ScreeningDatasetImport::create([
+            'source' => 'nc_sbi', 'status' => 'failed', 'is_active' => false,
+            'error' => 'Internal import error at /private/screening/confidential-record.txt',
+        ]);
+
+        Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(CaregiverReviewsQueue::class)
+            ->call('claim')->call('search')->assertHasNoErrors()
+            ->assertSee('NC SBI')->assertSee('No active import')->assertSee('Last import failed')
+            ->assertDontSee('confidential-record.txt')->assertDontSee('Both sources are ready')
+            ->call('decide', 'suspend')->assertHasErrors(['screening']);
+
+        $this->assertSame('error', $case->fresh()->search_status);
+        $this->assertNull($case->fresh()->decision);
+        $this->assertSame('active', $case->profile->fresh()->status);
+        $this->assertTrue($case->profile->fresh()->screening_legacy_access);
+        $this->assertNull($case->profile->fresh()->screening_suspended_at);
+    }
+
     public function test_approve_and_next_completes_an_incomplete_legacy_profile_without_a_prior_work_access_grant(): void
     {
         $case = $this->makeCase('legacy', ['status' => 'under_review',

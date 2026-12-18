@@ -283,23 +283,45 @@ class ScreeningDatasetImportTest extends TestCase
         $this->import('nc_sbi');
     }
 
-    public function test_stale_and_changed_versions_cannot_finalize_a_review(): void
+    public function test_read_only_refresh_check_uses_the_same_validated_sources_as_the_matcher(): void
+    {
+        config(['screening.auto_refresh_enabled' => false]);
+        $command = 'screening:refresh-datasets --check';
+        $this->artisan($command)->expectsOutputToContain('Automatic refresh disabled')
+            ->expectsOutputToContain('No active import')->assertFailed();
+        $this->assertDatabaseCount('screening_dataset_imports', 0);
+
+        $dac = $this->import('nc_dac');
+        $this->import('nc_sbi');
+        $this->artisan($command)->expectsOutputToContain('Ready')->assertSuccessful();
+
+        $dac->update(['downloaded_at' => now()->subYear()]);
+        $this->artisan($command)->expectsOutputToContain($dac->downloaded_at->toIso8601String())->assertSuccessful();
+        $dac->update(['downloaded_at' => null]);
+        $this->artisan($command)->expectsOutputToContain('Invalid import')->assertFailed();
+        $dac->update(['downloaded_at' => now()->addDay()]);
+        $this->artisan($command)->expectsOutputToContain('Invalid import')->assertFailed();
+        $dac->update(['downloaded_at' => now(), 'validated_at' => null]);
+        $this->artisan($command)->expectsOutputToContain('Invalid import')->assertFailed();
+        $this->assertDatabaseCount('screening_dataset_imports', 2);
+        $this->assertNull($dac->fresh()->validated_at);
+    }
+
+    public function test_older_versions_remain_searchable_but_a_replacement_requires_a_new_search(): void
     {
         $dac = $this->import('nc_dac');
         $sbi = $this->import('nc_sbi');
-        $versions = ['nc_dac' => $dac->id, 'nc_sbi' => $sbi->id];
-        app(ScreeningMatcher::class)->assertUsableVersions($versions);
+        $this->travel(365)->days();
+        $matcher = app(ScreeningMatcher::class);
+        $result = $matcher->search(['full_name' => 'Jane ONeil']);
+        $this->assertSame(['nc_dac' => $dac->id, 'nc_sbi' => $sbi->id], $result['source_versions']);
+        $this->assertCount(2, $result['candidates']);
+        $matcher->assertUsableVersions($result['source_versions']);
+
         $this->import('nc_sbi');
-        try {
-            app(ScreeningMatcher::class)->assertUsableVersions($versions);
-            $this->fail('Changed versions must require another search.');
-        } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('changed', $exception->getMessage());
-        }
-        $dac->update(['downloaded_at' => now()->subDays(15)]);
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('stale');
-        app(ScreeningMatcher::class)->search(['full_name' => 'Jane Doe']);
+        $this->expectExceptionMessage('changed');
+        $matcher->assertUsableVersions($result['source_versions']);
     }
 
     public function test_candidate_overflow_is_an_incomplete_search_instead_of_silent_truncation(): void

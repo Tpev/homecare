@@ -127,8 +127,10 @@
                         @else
                             <p class="mt-3 text-sm text-amber-900">Verified identity unavailable.</p>
                         @endif
-                        @if ($selectedCase->search_status === 'error')
-                            <p role="alert" class="mt-3 text-sm font-medium text-rose-800">Search failed. Refresh the name search before deciding.</p>
+                        @if ($failedSource)
+                            @include('livewire.admin.partials.screening-dataset-health')
+                        @elseif ($selectedCase->search_status === 'error')
+                            <p role="alert" class="mt-3 text-sm font-medium text-rose-800">Name search failed. Check the latest Search Failed event under Review history &amp; audit trail before retrying. Account access has not changed.</p>
                         @elseif ($selectedCase->search_status !== 'completed')
                             <p role="status" class="mt-3 text-sm text-amber-900">Name search {{ str($selectedCase->search_status)->replace('_', ' ') }}. Results are not ready.</p>
                         @endif

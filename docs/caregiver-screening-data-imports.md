@@ -8,7 +8,7 @@ Official references: [NC DAC downloads](https://webapps.doc.state.nc.us/opi/down
 
 The default local adapters are usable with the supplied files. SBI's network download and import succeeded on the deployment host on 2026-10-13. Its download control submits an ASP.NET postback, which the downloader reproduces with fresh hidden fields and cookies. All four DAC ZIP endpoints passed verified HTTPS header checks on that host; a complete DAC network import still needs confirmation. Direct official requests from the development environment timed out. A browser proxy address must never be used as a production endpoint.
 
-Missing, malformed, or stale source versions prevent finalizing a screening search. They do not restrict legacy or recurring-review caregivers.
+Screening uses the active validated version of each source regardless of download age. A search can miss changes published after those downloads. Missing or invalid sources block finalization without changing work access for legacy or recurring-review caregivers.
 
 ## NC DAC
 
@@ -79,7 +79,7 @@ Candidate snapshots contain `missing_primary_record`, `coverage_warning`, `sourc
 
 ## Configuration and safeguards
 
-Configuration is in `config/screening.php`. Required sources are `nc_dac` and `nc_sbi`. The maximum source age defaults to 14 days (`SCREENING_MAX_AGE_DAYS`), separate from the six-month caregiver review cycle. Minimum primary profile counts default to 10,000 DAC and 1,000 SBI (`SCREENING_DAC_MINIMUM_RECORDS`, `SCREENING_SBI_MINIMUM_RECORDS`); source-only IDs cannot inflate this check and conceal a truncated primary file.
+Configuration is in `config/screening.php`. Required sources are `nc_dac` and `nc_sbi`. Each needs one validated, active, ready import with a recorded download time that is not in the future. Minimum primary profile counts default to 10,000 DAC and 1,000 SBI (`SCREENING_DAC_MINIMUM_RECORDS`, `SCREENING_SBI_MINIMUM_RECORDS`). Source-only IDs cannot inflate this check and conceal a truncated primary file.
 
 PHP requires ZIP, mbstring, and XMLReader. Production requires a shared lock-capable cache; each source holds a six-hour import lock. Do not run concurrent imports through unshared caches. Monitor actual runtime on the deployment database.
 
@@ -87,11 +87,40 @@ Limits are 512 MiB compressed per file, 8 GiB declared uncompressed per archive,
 
 Required tables must be nonempty, primary IDs unique, and row layouts valid. Supporting references reconcile to actual or explicit source-only profiles. A table losing over 20% of the prior version's row count prevents activation. Review legitimate large removals before changing `minimum_retained_ratio`; no CLI bypass exists. Rows are not skipped to make a source appear clean.
 
-Activation occurs only after validation. Failed replacements preserve the prior active version and remove partial searchable rows. Failed private archives and sanitized failure metadata remain for diagnosis. The previous version is usable only until its freshness limit.
+Activation occurs only after validation. Failed replacements preserve the prior active version and remove partial searchable rows. Failed private archives and sanitized failure metadata remain for diagnosis.
 
 Import failures log the exception class, PHP filename and line number, plus a sanitized message. Database bindings and unexpected exception messages are not logged because they can contain source records. Download cleanup preserves the original failure even if the HTTP transport has already closed the private output handle.
 
 ## Operations
+
+### When a name search stops
+
+Open the case in **Caregiver screening**. A failed dataset check shows the current status of both sources, including the last active download time and any failed or pending import. The latest **Search Failed** event in the audit trail identifies the first source that blocked the original search. Other sources may also need attention.
+
+Run this read-only check from the deployed application directory to see readiness, download times and the cached automatic refresh setting. If a previous search failed because of dataset age and both sources now show **Ready**, rerun **Search names** on that case. No reimport is required to retry.
+
+```sh
+php artisan screening:refresh-datasets --check
+```
+
+The check exits with a nonzero status if any required source is unusable or the list is empty. A failed replacement can coexist with a usable active version. If the latest attempt is marked as importing, check that process before starting another. Check the import logs for failed attempts and confirm storage capacity as described below.
+
+On an older release without the `--check` option, this read-only command lists the active versions and latest attempts without reading caregiver records.
+
+```sh
+php artisan tinker --execute='
+dump(config("screening.auto_refresh_enabled"));
+$imports = DB::table("screening_dataset_imports");
+$latest = (clone $imports)->selectRaw("MAX(id)")->groupBy("source");
+dump($imports->where("is_active", true)->orWhereIn("id", $latest)
+    ->orderBy("source")->latest("id")
+    ->get(["source", "status", "is_active", "created_at", "downloaded_at", "validated_at", "record_count"]));
+'
+```
+
+For an unavailable DAC source, run `php artisan screening:import nc_dac`. For SBI, use `php artisan screening:import nc_sbi`. Wait for activation and rerun the read-only check. Once both sources are ready, claim or renew the review and run **Search names** again. Refreshing a name search uses existing records. It never downloads datasets or approves a caregiver.
+
+### Scheduling and capacity
 
 Automatic dataset refresh is disabled by default through `SCREENING_AUTO_REFRESH_ENABLED=false`. This gates only the scheduled `screening:refresh-datasets` event; explicit import/refresh commands, caregiver queue synchronization and audit export remain available. Keep it disabled until the first imports and storage plan have been verified. Check the actual filesystems for the database, temporary files and private archives; application-disk free space alone does not establish database capacity. Include database indexes and binary logs, simultaneous old/new versions, retained archives, and failed-import workspace. The SQLite measurement below is not a MySQL sizing guarantee. Historical index pruning is a separate manual operation and does not remove archives or automatically return allocated database storage to the operating system.
 
@@ -102,7 +131,7 @@ php artisan tinker --execute='echo "automatic_dataset_refresh=".(config("screeni
 php artisan schedule:list --no-ansi
 ```
 
-When disabled, the schedule lists `screening:sync` at 05:00 and `screening:export-audit` every minute, with no `screening:refresh-datasets` entry. When enabled, refresh appears at 03:00 in the application timezone. This switch does not cancel an import already running; let that operation finish or review its state separately. Disabling refresh leaves any existing source snapshot subject to the normal freshness limit.
+When disabled, the schedule lists `screening:sync` at 05:00 and `screening:export-audit` every minute, with no `screening:refresh-datasets` entry. When enabled, refresh appears at 03:00 in the application timezone. This switch does not cancel an import already running. Let that operation finish or review its state separately.
 
 After deployment migrations and verified source configuration:
 
@@ -125,9 +154,9 @@ Archives are retained under `storage/app/private/screening/imports/<import-id>` 
 
 ## Matching and validation evidence
 
-Search indexes normalized full names and first/last components, handling case, diacritics, apostrophes, punctuation, and spacing. Two bounded indexed lookups are combined by unique name ID before enforcing the 1,000-entry limit. First/last matches may have different middle names; the explanation states this. There is no fuzzy matching or automatic identity confirmation. Incomplete identities, invalid sources, changed source versions, and more than 1,000 matching name entries fail explicitly rather than yielding No Match or silently truncating results. Final decisions require the searched versions to remain fresh and active, with transaction locks against concurrent activation.
+Search indexes normalized full names and first/last components, handling case, diacritics, apostrophes, punctuation, and spacing. Two bounded indexed lookups are combined by unique name ID before enforcing the 1,000-entry limit. First/last matches may have different middle names. There is no fuzzy matching or automatic identity confirmation. Incomplete identities, invalid sources, changed source versions, and more than 1,000 matching name entries fail explicitly. Final decisions require the searched versions to remain active and validated, with transaction locks against concurrent activation.
 
-`tests/Feature/Screening/ScreeningDatasetImportTest.php` uses in-memory SQLite and invented ZIP rows with actual DAC descriptors/SBI table shapes. Its 25 tests / 92 assertions cover related-table names, source-only/nameless coverage, distinct name component boundaries, overlapping lookup deduplication and combined overflow, BOM headers, invalid layouts, rollback, traversal, freshness, offset timestamps, changed versions, count drops, and incomplete-name rejection.
+`tests/Feature/Screening/ScreeningDatasetImportTest.php` uses in-memory SQLite and invented ZIP rows with actual DAC descriptors/SBI table shapes. Tests cover related-table names, source-only/nameless coverage, distinct name component boundaries, overlapping lookup deduplication and combined overflow, BOM headers, invalid layouts, rollback, traversal, older downloads, offset timestamps, changed versions, count drops, and incomplete-name rejection.
 
 Full-data validation on 2026-10-13 completed against only `tmp/screening-data-validation.sqlite` with `APP_ENV=testing` and private raw archives under `tmp/screening-source-validation`. Both versions activated after complete row parsing and validation. The user's original ZIP files were unchanged, and no application database was populated.
 

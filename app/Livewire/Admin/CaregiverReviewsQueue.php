@@ -10,6 +10,7 @@ use App\Models\ScreeningBookingReview;
 use App\Services\Caregiver\CaregiverCertificationReviewService;
 use App\Services\Screening\CaregiverScreeningService;
 use App\Services\Screening\DiditVerifiedIdentityService;
+use App\Services\Screening\ScreeningDatasetHealth;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -90,9 +91,11 @@ class CaregiverReviewsQueue extends Component
         $this->expectedVersion = (int) $case->lock_version;
         $this->outcome = '';
         $this->resetValidation();
-        session()->flash('status', $case->search_status === 'completed'
-            ? 'Search complete. Review the evidence and record your decision.'
-            : 'Search could not be completed. Account access has not changed.');
+        if ($case->search_status === 'completed') {
+            session()->flash('status', 'Search complete. Review the evidence and record your decision.');
+        } elseif ($case->search_status !== 'error') {
+            $this->addError('screening', 'A current verified identity is required before searching. Account access has not changed.');
+        }
     }
 
     public function decide(string $decision): void
@@ -289,6 +292,9 @@ class CaregiverReviewsQueue extends Component
         ])->find($this->selectedId) : null;
         $hasCurrentIdentity = $selectedCase?->profile
             && app(DiditVerifiedIdentityService::class)->snapshot($selectedCase->profile) !== null;
+        $failedSource = $selectedCase?->search_status === 'error'
+            ? ScreeningDatasetHealth::failedSource($selectedCase->search_error) : null;
+        $datasetHealth = $failedSource ? ScreeningDatasetHealth::report() : [];
         $history = $selectedCase?->caregiver_profile_id ? $this->visibleCasesQuery()
             ->where('caregiver_profile_id', $selectedCase->caregiver_profile_id)
             ->whereKeyNot($selectedCase->id)->with('reviewer')->latest('id')->limit(20)->get() : collect();
@@ -312,6 +318,7 @@ class CaregiverReviewsQueue extends Component
 
         return view('livewire.admin.caregiver-reviews-queue', compact(
             'cases', 'selectedCase', 'history', 'moderationLogs', 'bookingReviews', 'counts', 'suspendedCount', 'hasCurrentIdentity',
+            'failedSource', 'datasetHealth',
         ));
     }
 }

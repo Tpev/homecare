@@ -82,10 +82,8 @@ class ScreeningMatcher
         }
         $imports = ScreeningDatasetImport::whereIn('source', $sources)->where('is_active', true)->where('status', 'ready')->when($lock, fn ($query) => $query->lockForUpdate())->get();
         foreach ($sources as $source) {
-            $matches = $imports->where('source', $source);
-            $import = $matches->first();
-            if ($matches->count() !== 1 || ! $import?->validated_at || ! $import->downloaded_at || $import->record_count < 1 || $import->downloaded_at->isFuture() || $import->downloaded_at->lt(now()->subDays(max(1, (int) config('screening.max_age_days', 14))))) {
-                throw new RuntimeException("The {$source} dataset is missing, invalid, or stale. Import a fresh validated snapshot before screening.");
+            if (ScreeningDatasetHealth::blocker($imports->where('source', $source)) !== null) {
+                throw new RuntimeException(ScreeningDatasetHealth::failureMessage($source));
             }
         }
 
