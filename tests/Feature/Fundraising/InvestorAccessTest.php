@@ -6,6 +6,7 @@ use App\Mail\Fundraising\InvestorAccessCode;
 use App\Services\Fundraising\FundraisingStore;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class InvestorAccessTest extends TestCase
@@ -22,7 +23,6 @@ class InvestorAccessTest extends TestCase
     {
         parent::setUp();
         config([
-            'fundraising.enabled' => true,
             'database.default' => 'fundraising_test',
             'database.connections.fundraising_test' => [
                 'driver' => 'sqlite',
@@ -31,6 +31,7 @@ class InvestorAccessTest extends TestCase
             ],
         ]);
         Mail::fake();
+        Queue::fake();
         (require database_path('migrations/2026_12_18_180000_create_fundraising_tables.php'))->up();
         $this->store = new FundraisingStore;
         $this->store->founderAction(['type' => 'status', 'roundId' => 'first', 'status' => 'open']);

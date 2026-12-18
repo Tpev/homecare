@@ -3,6 +3,7 @@
 namespace Tests\Feature\Fundraising;
 
 use App\Services\Fundraising\FundraisingStore;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -14,6 +15,7 @@ class FundraisingStoreTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Queue::fake();
         config([
             'database.default' => 'fundraising_test',
             'database.connections.fundraising_test' => [

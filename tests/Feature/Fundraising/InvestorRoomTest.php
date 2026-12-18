@@ -7,6 +7,7 @@ use App\Services\Fundraising\FundraisingStore;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class InvestorRoomTest extends TestCase
@@ -16,9 +17,8 @@ class InvestorRoomTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Queue::fake();
         config([
-            'fundraising.enabled' => true,
-            'fundraising.founder_ids' => ['777'],
             'database.default' => 'fundraising_test',
             'database.connections.fundraising_test' => [
                 'driver' => 'sqlite',
@@ -61,6 +61,7 @@ class InvestorRoomTest extends TestCase
 
     public function test_management_requires_an_active_administrator_on_the_explicit_list(): void
     {
+        $this->get('/investor/first')->assertNotFound();
         $this->get('/admin/fundraising')->assertRedirect(route('login'))
             ->assertSessionHas('url.intended', route('fundraising.manage'));
         $this->getJson('/admin/fundraising')->assertForbidden();
@@ -70,20 +71,22 @@ class InvestorRoomTest extends TestCase
         // The global staff gate rechecks the account on every web request.
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, role TEXT, access_revoked_at DATETIME)');
         DB::statement('CREATE TABLE staff_access_blocks (kind TEXT, value TEXT)');
-        DB::table('users')->insert(['id' => 777, 'email' => 'staff@example.com', 'role' => 'caregiver']);
-        $user = User::findOrFail(777);
+        DB::table('users')->insert([
+            ['id' => 1, 'email' => 'owner@example.test', 'role' => 'caregiver'],
+            ['id' => 2, 'email' => 'staff@example.test', 'role' => 'admin'],
+        ]);
+        $this->actingAs(User::findOrFail(2))->get('/admin/fundraising')->assertForbidden();
+        $this->postJson('/admin/fundraising/actions', $this->openRound())->assertForbidden();
+        $user = User::findOrFail(1);
         $this->actingAs($user)->get('/admin/fundraising')->assertForbidden();
-        DB::table('users')->where('id', 777)->update(['role' => 'admin']);
+        DB::table('users')->where('id', 1)->update(['role' => 'admin']);
         $this->actingAs($user->refresh());
-        config(['fundraising.founder_ids' => ['778']]);
-        $this->get('/admin/fundraising')->assertForbidden();
-        config(['fundraising.founder_ids' => ['777']]);
         // Exclude unrelated app cleanup listeners while testing the global account gate.
         Event::fake([Logout::class]);
-        DB::table('users')->where('id', 777)->update(['access_revoked_at' => now()]);
+        DB::table('users')->where('id', 1)->update(['access_revoked_at' => now()]);
         $this->get('/admin/fundraising')->assertRedirect(route('login'));
         Event::assertDispatched(Logout::class);
-        DB::table('users')->where('id', 777)->update(['access_revoked_at' => null]);
+        DB::table('users')->where('id', 1)->update(['access_revoked_at' => null]);
         $this->actingAs($user->refresh());
         $this->get('/admin/fundraising')->assertOk()->assertSee('data-mode="management"', false)
             ->assertSee('data-access-path="'.url('/investor').'/"', false)

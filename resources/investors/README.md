@@ -12,18 +12,20 @@ Approved investors see a faint, repeating watermark containing their name and em
 
 The investor sees a confirmation and can manage their non-binding reservation in the Overview. The founder receives an alert and can review the investor’s email, amount and optional note in **Reservations**. A change of amount replaces the previous amount. A withdrawal removes the active reservation from the total. Any follow-up, meeting or later agreement is handled separately by the team.
 
-**Schedule a call with the founding team** opens an email draft on the investor’s device. The draft asks for available times and omits the reservation amount, private notes and approval link. The investor must send the email and agree on a time with the team. Set `FUNDRAISING_CONTACT_EMAIL` to the public-facing call request inbox. It defaults to `hello@carelolo.com`.
+**Schedule a call with the founding team** opens an email draft to `hello@carelolo.com` on the investor’s device. The draft asks for available times and omits the reservation amount, private notes and approval link. The investor must send the email and agree on a time with the team.
 
-## Laravel release checklist
+## Opening the first round
 
-- Keep `FUNDRAISING_ENABLED=false` until the release is ready. The [fundraising routes](../../routes/fundraising.php) return 404 by default. Include `resources/investors` and `resources/views/investors` in the application release outside the public web root. No standalone Node server is used in production.
-- Run the [fundraising migration](../../database/migrations/2026_12_18_180000_create_fundraising_tables.php) in the normal release process. The initial round `first` starts as a draft with no contacts, questions or reservations.
-- Use HTTPS, secure session cookies, a stable application key, shared persistent server-side sessions and shared cache across instances. Configure a working transactional mailer without a log fallback. Test delivery and expiry with an authorized inbox in staging. Disable debug output and redact submitted codes and investor details from request logs.
-- Set `FUNDRAISING_FOUNDER_IDS` to a comma-separated list of active administrator IDs. Set `FUNDRAISING_ENABLED=true` and rebuild the configuration cache when ready. An authorized administrator can open `/admin/fundraising` after signing into the app. Review terms, claims, dated metrics and investor copy before opening the draft.
-- Set `APP_URL` to the canonical HTTPS origin for email links. With one authorized founder, alerts go to that account’s email. With multiple founders, set `FUNDRAISING_NOTIFICATION_FOUNDER_ID` to the ID of the one active, authorized administrator who should receive alerts. No distribution list is used.
-- Run a worker for the configured default queue if using asynchronous delivery. Restart workers after changes to code or configuration. Check failed jobs and application logs for delivery failures. One-time verification codes are sent immediately. The other emails are dispatched after the database commits. With the synchronous driver an unavailable mailer cannot retry automatically.
-- Share `/investor/first` only when the round is open. Visitors enter a name and email and verify a single-use code sent to their inbox. A founder must approve each verified request for that round. Returning investors can sign in by email. Investors see aggregate interest and their own records only.
-- Closing a round stops new requests, questions and reservations. Approved investors retain read access and can withdraw. Revoking access removes the reservation and stops future requests to the room for that session. Disabling the feature and refreshing the configuration cache hides both areas.
+1. On the existing production server, run `cd /var/www/homecare && ./deploy.sh` following the [normal deployment procedure](../../docs/deployment/zero-downtime-deployments.md#normal-deployment). The [migration](../../database/migrations/2026_12_18_180000_create_fundraising_tables.php) creates an empty draft. Later deployments preserve the round’s status. No fundraising environment variables, Nginx edits or separate server are needed.
+2. Sign in to the [founder dashboard](https://carelolo.com/admin/fundraising) with LoLo’s existing owner account. The [fundraising configuration](../../config/fundraising.php) restricts management to user ID 1, who must remain an active, unblocked administrator. Founder alerts go to that account’s login email.
+3. Review the terms and select **Open round**, then confirm. The [investor link](https://carelolo.com/investor/first) returns 404 while the round is in draft. Opening the round makes the access form available. The materials still require individual approval.
+4. Before sharing the link, try it in a private window with an inbox you control. Verify the one-time code, check the founder alert, approve the request and verify the approval email. Revoke the test account’s access when finished.
+
+**Close round** stops new requests, questions and reservations. Approved investors retain read access and can withdraw. Revoking an investor’s access removes their reservation and blocks further access to the room.
+
+## Operations
+
+The room uses the app’s existing HTTPS origin, server-side sessions, cache, transactional mailer and default queue. Keep investor assets outside the public web root, debug output disabled and submitted codes and investor details out of request logs. Verification codes send immediately. Other emails are queued after the database commits. For delivery issues, check the app’s mail service, workers, failed jobs and logs.
 
 ## Notification privacy
 

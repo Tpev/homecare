@@ -20,9 +20,6 @@ final class FundraisingNoticeTest extends TestCase
         parent::setUp();
         config([
             'app.url' => 'https://room.example.test/',
-            'fundraising.enabled' => true,
-            'fundraising.founder_ids' => ['777'],
-            'fundraising.notification_founder_id' => null,
             'database.default' => 'notice_test',
             'database.connections.notice_test' => [
                 'driver' => 'sqlite',
@@ -34,7 +31,7 @@ final class FundraisingNoticeTest extends TestCase
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, role TEXT, access_revoked_at DATETIME)');
         DB::statement('CREATE TABLE staff_access_blocks (kind TEXT, value TEXT)');
         DB::table('users')->insert([
-            ['id' => 777, 'role' => 'admin', 'email' => 'founder@example.test'],
+            ['id' => 1, 'role' => 'admin', 'email' => 'founder@example.test'],
             ['id' => 778, 'role' => 'admin', 'email' => 'other@example.test'],
         ]);
         (require database_path('migrations/2026_12_18_180000_create_fundraising_tables.php'))->up();
@@ -128,14 +125,14 @@ final class FundraisingNoticeTest extends TestCase
 
     public function test_only_the_selected_active_authorized_founder_can_receive_alerts(): void
     {
-        config(['fundraising.founder_ids' => ['777', '778'], 'fundraising.notification_founder_id' => '778']);
+        config(['fundraising.founder_ids' => ['1', '778'], 'fundraising.notification_founder_id' => '778']);
         $this->store->identify('first', 'first@example.test', 'One');
         Mail::assertSent(FundraisingNotice::class, fn ($notice) => $notice->hasTo('other@example.test'));
         DB::table('users')->where('id', 778)->update(['access_revoked_at' => now()]);
         $this->store->identify('first', 'second@example.test', 'Two');
-        config(['fundraising.founder_ids' => ['777']]);
+        config(['fundraising.founder_ids' => ['1']]);
         $this->store->identify('first', 'third@example.test', 'Three');
-        config(['fundraising.notification_founder_id' => '777', 'mail.default' => 'log']);
+        config(['fundraising.notification_founder_id' => '1', 'mail.default' => 'log']);
         $this->store->identify('first', 'fourth@example.test', 'Four');
         Mail::assertSent(FundraisingNotice::class, 1);
         $this->assertDatabaseCount('fundraising_investors', 4);

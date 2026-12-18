@@ -56,7 +56,6 @@ foreach ([
     'CACHE_STORE' => 'file', 'SESSION_DRIVER' => 'file', 'SESSION_COOKIE' => 'lolo_investors_'.substr($run, 0, 10),
     'SESSION_SECURE_COOKIE' => 'false', 'MAIL_MAILER' => 'array',
     'MAIL_FROM_ADDRESS' => 'investors@example.test', 'QUEUE_CONNECTION' => 'sync',
-    'FUNDRAISING_ENABLED' => 'true', 'FUNDRAISING_FOUNDER_IDS' => '777',
 ] as $name => $value) {
     $_SERVER[$name] = $_ENV[$name] = $value;
 }
@@ -73,6 +72,8 @@ if (! $app->environment('testing') || config('mail.default') !== 'array'
     || DB::connection()->getDatabaseName() !== $database) {
     throw new RuntimeException('Unexpected investor test environment.');
 }
+// This isolated fixture uses a different administrator from the live app.
+config(['fundraising.founder_ids' => ['777']]);
 Vite::useHotFile($dir.'/hot');
 if (! file_exists($dir.'/ready')) {
     DB::transaction(function () {
