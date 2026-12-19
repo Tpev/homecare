@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\BlogPostPreviewController;
+use App\Http\Controllers\AgingWellReviewController;
 use App\Http\Controllers\BlogController;
 use App\Http\Controllers\BlogCoverController;
 use App\Http\Controllers\BlogEventController;
@@ -178,6 +179,12 @@ Route::middleware(['web', 'auth', 'admin.email'])
     ->prefix('admin')
     ->name('admin.')
     ->group(function () {
+        Route::prefix('tools/aging-well-review')->name('aging-well.')->controller(AgingWellReviewController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/styles', 'styles')->name('styles');
+            Route::get('/image', 'image')->name('image');
+            Route::get('/modules/{module}', 'module')->whereIn('module', AgingWellReviewController::MODULES)->name('module');
+        });
         Route::get('/ai-support', AiSupportOverview::class)->name('ai-support.index');
         Route::get('/partners', \App\Livewire\Admin\PartnersIndex::class)->name('partners.index');
         Route::post('/partners/{partner}/impersonate', [\App\Http\Controllers\Admin\PartnerImpersonationController::class, 'start'])

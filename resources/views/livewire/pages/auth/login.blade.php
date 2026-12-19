@@ -89,7 +89,11 @@ new #[Layout('layouts.guest')] class extends Component
             auth()->user()?->role === 'partner' => route('partner.dashboard', absolute: false),
             default => route('dashboard', absolute: false),
         };
-        $this->redirectIntended(default: $default, navigate: true);
+        // Load the private review as its own document so the login page’s
+        // analytics scripts cannot follow an administrator into the tool.
+        $openReview = $user?->isAdministrator()
+            && parse_url((string) Session::get('url.intended'), PHP_URL_PATH) === route('admin.aging-well.index', absolute: false);
+        $this->redirectIntended(default: $default, navigate: ! $openReview);
     }
 }; ?>
 

@@ -1,0 +1,103 @@
+/* Match the measurement pass to the printed page, including on phone screens.
+   The same content area fits both portrait Letter and A4. */
+html.printing:root {font-size:10.8pt}
+#aw-book {position:absolute;left:-6000px;top:0;width:8.18in;color:var(--ink);font:10.8pt/1.39 Inter,sans-serif;overflow-wrap:anywhere;letter-spacing:-.012em}
+#aw-book .leaf {width:8.18in;height:10.91in;padding:.38in .46in .34in;display:flex;flex-direction:column;background:#fff;margin:auto}
+#aw-book .leaf-long {height:auto;min-height:10.91in}
+.bk-main,.bk-meta,.bk-footer {flex:none}
+.bk-meta,.bk-footer,.bk-intro,.bk-entry {display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.bk-meta {font-size:10pt;border-bottom:1.75pt solid var(--ink);padding-bottom:.65rem;margin-bottom:1.5rem;font-weight:580}
+.bk-meta b {font:720 19pt/1 var(--serif);letter-spacing:-.05em}
+.bk-meta span {margin-right:auto;border-left:1px solid #9bb9a9;padding-left:1rem}
+.bk-meta em,.bk-eyebrow {color:var(--teal);font:680 8.6pt/1.25 Inter,sans-serif;letter-spacing:.115em;text-transform:uppercase}
+.bk-meta em {font-size:8pt;letter-spacing:.08em}
+.bk-footer {margin-top:auto;border-top:1px solid #91ada3;padding-top:.7rem;font-size:9pt;color:#465b54}
+.folio {font-weight:670;color:var(--ink);white-space:pre;font-variant-numeric:tabular-nums}
+.bk-back {margin-left:auto;font-weight:580}
+.bk-title {margin:0 0 1.35rem}
+.bk-eyebrow {display:flex;align-items:center;gap:.55rem;margin-bottom:.5rem}
+.bk-eyebrow::before {content:"";height:.55rem;width:.55rem;background:#efb248;border-radius:50%}
+#aw-book h2 {font:540 26pt/1.1 var(--serif);letter-spacing:-.045em}
+#aw-book h3 {font-size:16pt;margin:.4rem 0 0}
+#aw-book h4 {line-height:1.32}
+#aw-book .bk-stack {display:flex;flex-direction:column;gap:.66rem}
+#aw-book .bk-stack>* {margin:0;flex:none;min-width:0}
+#aw-book .bk-stack>h3 {margin-top:.55rem}
+.bk-note,.bk-intro,#aw-book .week-summary {padding:.85rem 1rem;border-radius:.55rem;background:#edf4ee}
+.bk-note p {margin-top:.24rem}
+.bk-note+.bk-note {background:#fff5da}
+.bk-entry {padding:.64rem .35rem;border-bottom:1px solid #c0d2ca;text-decoration:none;font-size:11.5pt;font-weight:550;color:var(--ink)}
+.bk-entry b {color:var(--teal);font-variant-numeric:tabular-nums}
+.bk-contents {padding-bottom:.75rem}
+.bk-hint,.bk-intro span,#aw-book .report-muted {font-size:9.9pt;color:#465b54}
+#aw-book .print-only:not(:empty) {display:block}
+#aw-book .report-hero {display:flex;align-items:center;padding:1.45rem 1.6rem;border-radius:.8rem}
+#aw-book .report-hero h2 {font-size:31pt;margin:.55rem 0}
+#aw-book .report-hero .eyebrow {font-size:8pt;margin:0}
+#aw-book .hero-date {display:grid;gap:.4rem;border-left:1px solid #ffffff60;padding:0 0 0 1.4rem;margin:0;border-top:none}
+#aw-book .hero-date strong {font:520 14pt/1.25 var(--serif)}
+#aw-book .report-quote {font-size:16pt;margin:.5rem 0}
+#aw-book .report-counts {grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:.4rem}
+#aw-book .report-counts span {padding:.85rem;font-size:9.2pt;font-weight:560}
+#aw-book .report-counts b {font-size:21pt;margin-bottom:.35rem}
+#aw-book .priority,#aw-book .line,#aw-book .contact {padding:.78rem 0 0}
+#aw-book .priority h4,#aw-book .line h4,#aw-book .contact a {font-size:11.5pt}
+#aw-book :is(.priority,.line,.contact) p {margin-top:.25rem}
+#aw-book .call {font-size:12pt}
+#aw-book .tag {font-size:9pt;padding:.24rem .7rem;line-height:1.3}
+#aw-book .report-grid,#aw-book .report-data,.bk-directory,#aw-book .awm-contacts,#aw-book .awr-ledger {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+#aw-book .report-data div {padding:.7rem .85rem}
+#aw-book .report-data dt {font-size:9.5pt}
+#aw-book .report-grid .line:only-child,#aw-book .report-data div:only-child {grid-column:span 2}
+#aw-book .band {grid-template-columns:1.15fr .85fr 1fr;gap:1.4rem;padding:.65rem 0 .1rem}
+#aw-book .band small {font-size:9.6pt}
+#aw-book .segments {grid-column:2;grid-row:1}
+#aw-book .contact .eyebrow {font-size:8pt}
+#aw-book .contact .tel {margin:.3rem 0 .15rem;display:block}
+#aw-book .contact .contact-url {color:var(--teal);font-size:9pt}
+.bk-list {padding-left:1.1rem;border-left:2px solid #99b4a9}
+#aw-book .bk-task {display:grid;grid-template-columns:1.48rem 1fr 12.5rem;gap:.85rem;border-top:1px solid #b2c9bd;padding:.53rem 0 .1rem}
+.bk-task-copy p {white-space:pre-line;margin-top:.4rem;font-size:10pt}
+.bk-task-meta {display:grid;gap:.28rem;line-height:1.28;color:var(--teal);font-size:9.5pt}
+.bk-write {color:#465b54;display:flex;gap:.55rem;align-items:end}
+.bk-write::after {content:"";border-bottom:1px solid #99b4a9;flex:auto}
+.bk-box {height:1.36rem;width:1.36rem;border:1.1pt solid #598575;border-radius:.28rem;text-align:center;line-height:1.1rem;font-weight:700}
+.done .bk-box {background:#e2f1e7}
+.bk-task:is(.urgent,.danger) .bk-task-meta b {color:var(--coral)}
+#aw-book .awm-contact {padding:.7rem .9rem}
+#aw-book .awm-band {grid-template-columns:11rem 1fr;gap:.7rem;padding:.5rem 0 0}
+#aw-book .awm-medicine {padding:.75rem 0 0}
+#aw-book .awm-med-info {grid-template-columns:repeat(3,minmax(0,1fr))}
+#aw-book .awr-record-top {padding-bottom:.5rem;flex-direction:row;align-items:center;gap:.6rem}
+#aw-book .awr-heading {margin:0;font:550 16pt/1.15 var(--serif)}
+#aw-book .awr-caption {font-size:8pt}
+#aw-book .awr-ledger>div {padding:.25rem 0 .5rem}
+#aw-book .awr-context {padding:.52rem 0 0}
+#aw-book .awr-ledger dt {font-size:9.2pt}
+#aw-book .awr-ledger dd {font-size:10.5pt}
+#aw-book .awr-call {padding:.65rem .85rem;font-size:10pt}
+#aw-book .awr-call p {margin-block:.18rem}
+#aw-book .awr-ledger {gap:.26rem 1.3rem;margin:.5rem 0}
+#aw-book .awr-call {margin-top:.5rem}
+#aw-book .bk-stack>.awr-record+.awr-record {margin-top:.55rem}
+#aw-book .leaf-local .bk-stack {gap:.48rem}
+#aw-book .contact {padding-top:.55rem;font-size:10pt;line-height:1.32}
+#aw-book .contact a {font-size:10.8pt}
+#aw-book .bk-related h3 {font-size:13pt;margin-bottom:.3rem}
+.bk-related ul {margin:.35rem 0 0;padding-left:1rem}
+#aw-book .leaf-actions .bk-stack {gap:.42rem}
+#aw-book .leaf-choices .paper-lines p,#aw-book .leaf-follow-up .paper-lines p {min-height:4.7rem}
+#aw-book .domain-result {position:relative;padding:.7rem 0 .18rem 2.85rem}
+#aw-book .domain-result .tip {font-size:10.25pt;margin-top:.3rem}
+#aw-book .domain-result .call {font-size:11.5pt}
+.bk-topic {position:absolute;left:0;top:.65rem;text-align:center;width:2.1rem;border-radius:.4rem;padding:.25rem 0;background:#e6f1e9;color:#1a6354;font-size:9pt;font-weight:670}
+#aw-book .awp {container-type:normal}
+#aw-book .awp-entries {list-style:none;padding-left:0}
+#aw-book .awp-bar {max-width:100%}
+@media print {
+    @page {size:auto;margin:0}
+    html.printing body>:not(#aw-book) {display:none!important}
+    html.printing,html.printing body {padding:0;margin:0;background:#fff}
+    #aw-book {position:static;width:auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    .leaf:not(:last-child) {break-after:page}
+}

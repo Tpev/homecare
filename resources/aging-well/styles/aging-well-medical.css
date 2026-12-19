@@ -1,0 +1,99 @@
+.awm-panel, .awm-report {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.awm-panel {
+    display: grid;
+    gap: 1rem;
+    margin-top: 1.65rem;
+    padding: clamp(1rem, 3vw, 1.55rem);
+    border: 1px solid var(--line);
+    background-color: #f7faf6;
+    border-radius: 1.1rem;
+}
+.awm-panel > *, .awm-report > *, .awm-records *, .awm-repeat { min-width: 0; }
+.awm-kicker {
+    display: flex;
+    gap: .45rem;
+    align-items: center;
+    font-size: .79rem;
+    font-weight: 680;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--teal);
+}
+.awm-panel h3 { margin-top: -.35rem; }
+.awm-panel > h4 { border-top: 1px solid var(--line); padding-top: 1rem; font-size: 1.12rem; }
+.awm-hint, .awm-note { color: var(--muted); font-size: .95rem; line-height: 1.47; }
+.awm-panel > .awm-hint { margin-top: -.55rem; }
+.awm-panel .aw-field select { max-width: 100%; }
+.awm-grid, .awm-contacts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%,14rem), 1fr));
+    gap: 1rem;
+}
+.awm-grid .aw-field:only-child, .awm-grid .aw-field:nth-child(odd):last-child { grid-column: 1 / -1; }
+.awm-repeat .awm-add {
+    padding: .68rem 1rem;
+    min-height: 2.8rem;
+    background: white;
+    color: var(--teal);
+    border: 1px solid var(--teal);
+    border-radius: 1.55rem;
+}
+.awm-add:hover { background: var(--mint); }
+.awm-record { padding: .85rem 1rem 1.1rem; margin-bottom: .85rem; background: white; border: 1px solid var(--line); border-radius: 1rem; }
+.awm-heading, .awm-undo { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.awm-heading { margin-bottom: .7rem; justify-content: space-between; }
+.awm-heading h4 { font-size: 1.04rem; }
+.awm-heading button { color: var(--coral); }
+.awm-low:not(:empty) { color: #8e2718; background: #ffede6; border-left: .25rem solid currentColor; margin-top: .9rem; padding: .7rem; }
+.awm-report { margin-block: 1rem; }
+.awm-contacts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-bottom: .9rem; }
+.awm-contact, .awm-band, .awm-medicine { break-inside: avoid; }
+.awm-contact {
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+    background: #f6f9f6;
+}
+.awm-contact h4, .awm-band h4, .awm-med-info dt {
+    font-size: .81rem;
+    line-height: 1.4;
+    font-weight: 670;
+    color: var(--teal);
+    text-transform: uppercase;
+    letter-spacing: .065em;
+}
+.awm-who { margin-top: .32rem; font-weight: 580; }
+.awm-phone { margin-top: .2rem; font-size: 1.13rem; font-variant-numeric: tabular-nums; font-weight: 680; }
+.awm-detail, .awm-med-head p { color: var(--muted); font-size: .95rem; }
+.awm-detail { margin-top: .35rem; }
+.awm-band { display: grid; grid-template-columns: 11rem 1fr; gap: .65rem; align-items: baseline; padding: .75rem 0; border-top: 1px solid var(--line); }
+.awm-alert { background: #fff1e7; border-left: .25rem solid var(--coral); padding-inline: .8rem; }
+.awm-alert h4, .awm-supply :is(dt,dd) { color: var(--coral); }
+.awm-med-head { margin: 1.55rem 0 .8rem; break-after: avoid; break-inside: avoid; }
+.awm-med-head h3 { margin: 0 0 .35rem; }
+.awm-medicine { border-top: 1px solid var(--teal); padding: 1rem 0; }
+.awm-medicine h4 { font-size: 1.1rem; margin: 0 0 .7rem; font-weight: 690; }
+.awm-medicine h4 span { color: var(--teal); font-weight: 580; font-size: .91rem; margin-right: .55rem; }
+.awm-med-info { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem 1.2rem; }
+.awm-med-info dd { margin-top: .22rem; }
+@media screen and (max-width: 630px) {
+    .awm-panel { padding: .95rem; }
+    .awm-record { padding: .65rem; }
+    .awm-grid, .awm-contacts, .awm-band, .awm-med-info { grid-template-columns: minmax(0,1fr); }
+    .awm-band { gap: .22rem; }
+    .awm-panel .aw-field select { padding-inline: .5rem; }
+}
+@media print {
+    .awm-report { margin: .7rem 0 0; font-size: 10.5pt; }
+    .awm-contacts { gap: .6rem; }
+    .awm-contact { padding: .68rem .85rem; }
+    .awm-phone, .awm-medicine h4 { font-size: 11pt; }
+    .awm-detail, .awm-med-head p { font-size: 10pt; }
+    .awm-contact h4, .awm-band h4, .awm-med-info dt { font-size: 8.8pt; }
+    .awm-band { padding-block: .6rem; }
+    .awm-med-head { margin-top: .85rem; }
+    .awm-med-info { gap: .55rem .95rem; }
+}
