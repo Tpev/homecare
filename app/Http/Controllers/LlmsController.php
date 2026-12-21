@@ -41,6 +41,9 @@ class LlmsController extends Controller
             '- [For caregivers]('.route('landing.caregiver').'): Information for independent caregivers.',
             '- [Reviewed resource center]('.route('blog.index').'): Sourced and maintained care guidance.',
             '- [Atom feed]('.route('blog.feed').'): Recently published and updated guides.',
+            ...(config('memories.discoverable') ? [
+                '- [Play for Memories]('.route('play-for-memories').') is a free daily game from LoLo Care supporting Alzheimer’s awareness. Guests can play without signing up. The challenge changes at midnight Eastern time. Players may join monthly and all-time leaderboards. Donations go directly to the Alzheimer’s Association.',
+            ] : []),
             '',
             '## Reviewed resource categories',
             '',

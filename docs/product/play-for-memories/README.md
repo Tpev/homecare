@@ -1,70 +1,93 @@
-# Play for Memories by LoLo Care • Ten-day demo
+# Play for Memories by LoLo Care
 
-The [LoLo demo](https://carelolo.com/play-for-memories) is public by direct link. It stays out of site navigation and the sitemap and asks search engines to skip indexing. Anyone can forward the link. The first visit starts a ten-day rotation shared by all players in the application time zone. All ten games are available throughout the demo. Personal bests from the earlier seven-day version carry over.
+[Play locally](http://127.0.0.1:8040/play-for-memories) · [Player profile](http://127.0.0.1:8040/play-for-memories#profile) · [Leaderboard](http://127.0.0.1:8040/play-for-memories#leaderboard) · [Archive](http://127.0.0.1:8040/play-for-memories#archive)
 
-[Open the local game](http://127.0.0.1:8037/play-for-memories) or use the local day links below for testing.
+Play for Memories is a free daily game supporting Alzheimer’s awareness. Each game starts with a short [health tip](../../../resources/memories/health.php) and a link to its source. The tips draw on 51 public resources including the [Alzheimer’s Association](https://www.alz.org/help-support/brain_health/10-healthy-habits-for-your-brain) and the [CDC](https://www.cdc.gov/sleep/about/index.html). They’re general educational prompts. The Association has not reviewed the collection. Listen reads the tip on supported devices. There is no countdown. Players can give through the [Association’s donation page](https://www.alz.org/get-involved-now/donate).
 
-## The ten games
+## Daily play
 
-Each day opens with an animated flower and a short health tip. Players can start immediately, read at their own pace or use Listen on supported browsers. The tips draw on the Alzheimer’s Association’s [10 Healthy Habits for Your Brain](https://www.alz.org/help-support/brain_health/10-healthy-habits-for-your-brain). They are draft campaign copy for review.
+All players have the same challenge from midnight to midnight in America/New_York. The first rotation begins December 21, 2026. The schedule uses calendar dates, including through daylight saving changes. The server checks the game and date on both start and finish. The archive is a read-only record of previous dates and the player’s own results. An unfinished game closes at midnight. The test router that simulates dates only runs under the Playwright CLI server.
 
-Finishing a game earns **40 points** and one flower. The table shows how to earn the remaining 60 points. There’s no timer, and peeking at a list or rereading a story is free.
+The [ten game types](../../../config/memories.php) rotate through December 20, 2027. On day 366 the 365-day collection starts again. The first five games appear 37 times each and the others 36 times each. The server selects a [daily puzzle and tip](../../../app/Services/MemoryPuzzles.php) from the [content files](../../../resources/memories/). Game instructions and individual objects recur, while each day's problem and tip are unique.
 
-| Day | What the player does | Daily health tip | Bonus |
-| --- | --- | --- | --- |
-| [1 · The Shopping List](http://127.0.0.1:8037/play-for-memories#day-1) | Study five groceries, then pick them from nine illustrated choices. | Pick a vegetable in a color you rarely put on your plate. Try it in a favorite soup or salad. | 12 per correct item |
-| [2 · Word Links](http://127.0.0.1:8037/play-for-memories#day-2) | Find the word that completes three clues such as **___shine**, **___flower** and **___burn**. Play three rounds. | Learn a greeting in another language and use it with a friend. | 20 per correct round |
-| [3 · Back in Time](http://127.0.0.1:8037/play-for-memories#day-3) | Name a 1938 radio drama, the Apollo 11 lunar lander and a pocket music player from 2001. | Move to a favorite song in a way that feels comfortable, even from a chair. | 20 per correct answer |
-| [4 · Perfect Pairs](http://127.0.0.1:8037/play-for-memories#day-4) | Turn over 12 cards to find six pairs. Mismatches stay face up until the next tap. | Try a little screen-free time before bed with a book or quiet music. | Start with 60. After three free misses, use 10 per miss, down to zero. |
-| [5 · The Corner Store](http://127.0.0.1:8037/play-for-memories#day-5) | Choose two groceries to spend exactly $3, then $10, then $12. | Buckle up on every ride, including short trips. | 20 per exact total |
-| [6 · Story Time](http://127.0.0.1:8037/play-for-memories#day-6) | Read or listen to *Through the Garden Fence*. Recall the surprise Alma found, the note and what she sent back. | Check your library’s classes for something you’d like to learn. | 20 per correct answer |
-| [7 · Common Ground](http://127.0.0.1:8037/play-for-memories#day-7) | Sort nine words into three trios. Request a hint or reveal a group to continue. | Ask your care provider what your blood pressure reading means for you. | 20 per group solved without revealing it |
-| [8 · Bee Trail](http://127.0.0.1:8037/play-for-memories#day-8) | Guide a bee through three gardens. Visit every flower before the hive without crossing your own trail. | Water a few pots or tend a windowsill garden at your own pace. | 20 per garden solved without a reveal. Undo and restart are free. |
-| [9 · Time Machine](http://127.0.0.1:8037/play-for-memories#day-9) | Put three milestones in order in each of three rounds about flight, music and famous landmarks. | Clear trip hazards from your path to the bathroom. | 20 per correct timeline |
-| [10 · Postcard Puzzle](http://127.0.0.1:8037/play-for-memories#day-10) | Swap six pieces to restore a seaside postcard. Correct pieces stay put. | Try sketching something you can see from a window. | Start with 60. Each assisted placement uses 10. Peeks and swaps are free. |
+The year includes 111 word puzzles, 111 history questions and 108 questions about 36 original stories. The other games include 37 shopping lists, 37 matching boards, 111 store totals, 108 word groups, 108 gardens, 108 historical timelines and 36 [illustrated postcards](year-artwork.md). The annual tests check question text independently of answer order, word combinations, group membership, market solutions, garden symmetry and postcard artwork.
 
-## Answer key for reviewers
+| Game | Activity | How to earn the 60 game points in addition to the 40 completion points |
+| --- | --- | --- |
+| The Shopping List | Recall five groceries | 12 per correct item |
+| Word Links | Choose a word that fits three clues | 20 per round |
+| Back in Time | Answer three history questions | 20 per answer |
+| Perfect Pairs | Find six pairs | Start at 60 and lose 10 per miss after three free misses |
+| The Corner Store | Find two items that total the target price | 20 per exact basket |
+| Story Time | Read or listen to a story and recall details | 20 per answer |
+| Common Ground | Group nine words into trios | 20 per group solved without revealing |
+| Bee Trail | Visit each flower and reach the hive | 20 per garden solved without revealing |
+| Time Machine | Place three milestones in order | 20 per correct timeline |
+| Postcard Puzzle | Reassemble a six-piece illustration | Start at 60 and lose 10 per assisted placement |
 
-1. **The Shopping List** — Apple, bread, milk, carrots and cheese.
-2. **Word Links** — Sun, book and light.
-3. **Back in Time** — [The War of the Worlds](https://blogs.loc.gov/loc/2016/10/lcm-page-from-the-past-war-of-the-worlds/), [Eagle](https://www.nasa.gov/history/55-years-ago-apollo-11s-one-small-step-one-giant-leap/) and [iPod](https://www.apple.com/newsroom/2001/10/23Apple-Presents-iPod/).
-4. **Perfect Pairs** — Numbering the cards from the top left across each row, match 1 with 8, 2 with 10, 3 with 5, 4 with 11, 6 with 9 and 7 with 12.
-5. **The Corner Store** — Apple and bread, milk and cheese, eggs and grapes.
-6. **Story Time** — A blue teacup, “Your turn.” and cherry tomatoes.
-7. **Common Ground** — Teeth connect comb, saw and zipper. Necks connect shirt, guitar and bottle. Faces connect clock, coin and dice.
-8. **Bee Trail** — Sample routes, one per garden. Start with right, right, down, left, down, right. For the second garden, move up three, right three, down, left, down, right, down. For the last, move up twice, left, down three, right three, up three, left, down.
-9. **Time Machine** — Hot air balloon, Wright Flyer, space shuttle. Cassette Walkman, portable CD player, mobile Spotify. Eiffel Tower, Golden Gate Bridge, Sydney Opera House. [Dates and references](../../../public/memories/timeline.js).
-10. **Postcard Puzzle** — Number the pieces 1 to 6 in reading order. Swap 1 with 3, 2 with 6, 3 with 6, 4 with 5, then 5 with 6.
+The server scores submitted answers and moves. A player can retry today’s game. Only the highest game score counts. The browser has the current puzzle data for immediate feedback and hints. Treat the results as friendly competition and keep prizes or financial commitments separate.
 
-## Progress and donations
+Each consecutive completed day adds two points to the daily streak bonus up to ten. Six perfect days earn 100, 102, 104, 106, 108 and 110 points. Further consecutive days earn up to 110 per day. A missed day restarts the bonus at zero. Streaks continue across month boundaries.
 
-The browser keeps the highest score per game. Four correct groceries earn 88 points. Replaying and finding only three earns 76 for the attempt and keeps 88 as the day’s best. The five highest daily scores count toward a maximum of 500. Ties share a rank.
+**This month** adds the best scores and earned streak bonuses for the current Eastern calendar month. **Global** covers all dates. Both boards include only listed accounts. Identical totals share a rank.
 
-The [leaderboard](https://carelolo.com/play-for-memories#leaderboard) is optional. Join after playing by picking a nickname. Anyone with the link can see the nickname, total points and number of days completed. The server stores daily bests for opted-in players, identifies the browser with a cookie and expires entries after 30 days without updates. Leaving removes the entry and preserves personal bests on this device. A separate browser profile can join as a second player.
+## Players and privacy
 
-The donation button opens a confirmation screen linking to the [Association’s official donation page](https://www.alz.org/get-involved-now/donate). No sponsored contribution is assumed, and the game collects no payments. Game scores are for entertainment.
+Guest progress is stored on the server. An encrypted, HTTP-only cookie scoped to the game identifies the browser. Deleting cookies loses access to guest results. An email and a six-digit code create or open a player account independently of LoLo care accounts. Codes expire in ten minutes or after five failed attempts. New sign-ups retain their guest history. Existing accounts keep their better result for today and their own streak history when a guest signs in.
 
-## LoLo referrals
+Registration is private by default. A player can choose a nickname and avatar, opt into both public boards, hide their ranking, sign out, or permanently delete their game profile and results. Public rankings expose the nickname, avatar, days, rank and points. The Laravel scheduler runs `memories:prune` daily to clear expired codes, sessions and abandoned guest accounts. Guest sessions have a rolling 180-day lifetime. The former demo board and browser-reported scores do not enter the competition.
 
-The official LoLo wordmarks and the Explore LoLo Care button open [carelolo.com](https://carelolo.com/) in a new tab. They use `utm_source=play_for_memories`, `utm_medium=referral` and `utm_campaign=alz_awareness`. The `utm_content` value identifies the placement as `header_logo`, `footer_logo`, `footer` or `game_results`. No nickname, score or health data is included. The donation link goes directly to the Alzheimer’s Association without these tags.
+## Admin reporting
 
-## Running locally
+[Activity report](http://127.0.0.1:8040/admin/play-for-memories) requires a LoLo administrator. Choose today, seven days, thirty days or all time. Results are grouped by game and date. A visitor is a guest browser or account opening the game. A player starts at least one puzzle. The completion rate divides completed player-days by started player-days. Replays are separate attempts. Scores and perfect games use the best result per day before the streak bonus. Account deletion and expired guest cleanup remove related records from the totals. Counts can include automated visits.
 
-From the repository root in PowerShell with Laravel configured for the local environment, run the following if the preview server has stopped.
+Invitations include Facebook, email, copy link, system sharing and Instagram. Instagram uses an on-device Story image with a link sticker added by the player. Results are optional and off by default. Channel counts cover at most one action per player per channel per day. Arrivals record the first supported tagged source that day. These measure interactions and visits. Donation clicks do not confirm payment, and share actions do not confirm delivery.
+
+## Search and launch
+
+The canonical URL and all invitation links point to [carelolo.com/play-for-memories](https://carelolo.com/play-for-memories). Check that the release is available there before inviting others. The server renders the daily game description, campaign explanation, questions and answers, structured data and social metadata. The page uses a [1200 × 630 social card](../../../public/memories/art/share.jpg). [Illustration sources](illustrations.md) are documented separately. LoLo referral links carry campaign tags without player details.
+
+The game is discoverable by default. Family and caregiver footers, the XML sitemap and LoLo’s machine-readable guide link to the public game. The leaderboard and game APIs stay excluded from search. To return to an unlisted preview set `MEMORIES_DISCOVERABLE=false` and refresh the Laravel configuration cache.
+
+Production uses the existing Laravel database, migrations, mail transport, cache, sessions and scheduler. The leaderboard uses SQL window functions. Verify the configured mail transport with an approved test inbox before launch. The game uses static browser modules and needs no additional build.
+
+## Local preview
+
+Run from the repository root in PowerShell. Use a separate SQLite database and in-memory mail. The shared mail listener needs the normal application migrations.
 
 ```powershell
+$env:APP_ENV='local'
+$env:APP_URL='http://127.0.0.1:8040'
+$env:DB_CONNECTION='sqlite'
+$env:DB_URL=''
+$env:DB_DATABASE=(Join-Path $PWD 'database/play-for-memories-local.sqlite')
+if (!(Test-Path -LiteralPath $env:DB_DATABASE)) { New-Item -ItemType File -Path $env:DB_DATABASE }
 $env:SESSION_DRIVER='file'
+$env:SESSION_COOKIE='memories_local_session'
 $env:CACHE_STORE='file'
-$env:SESSION_COOKIE='memories_preview_session'
-php artisan serve --host=127.0.0.1 --port=8037 --tries=1 --no-reload
+$env:MAIL_MAILER='array'
+$env:QUEUE_CONNECTION='sync'
+$env:MEMORIES_PREVIEW_CODES='true'
+php artisan migrate
+php artisan serve --host=127.0.0.1 --port=8040 --tries=1 --no-reload
 ```
 
-The game serves static [browser modules](../../../public/memories/) directly. No Vite build or database migration is needed. Each environment keeps its own leaderboard in private Laravel storage. The board accepts browser-reported scores and is unsuitable for prizes or financial commitments.
+The preview shows the sign-in code on screen only in the local or Playwright environment with the in-memory mailer and explicit preview flag. Use a test address. Run tests from a fresh shell with the repository’s normal test settings.
+
+## Review the year offline
+
+Run `php scripts/qa/memory-year.php` and open [Year-in-Review.html](../../../outputs/play-for-memories/Year-in-Review.html) in a browser. Search for a date or phrase, filter by game, play a challenge and expand its answer key. This local file includes every future puzzle and solution. Keep it outside the public directory. It uses the same game modules and images as the app and makes no requests to save scores. Regenerate it after content changes.
+
+## Daily social posts
+
+After rebuilding the review copy, run `node scripts/qa/memory-social.mjs` with Playwright Chromium installed. Use `--sample` for a short preview. The full run writes `outputs/play-for-memories/Charles/index.html`, a CSV posting calendar and three dated image folders. Each date has an in-game screenshot, a 1080 × 1350 feed image and a 1080 × 1920 Story. The script opens two different cards on matching days and leaves answer feedback hidden. Send the entire Charles folder together so the calendar can find its images. Only use the matching Eastern date once the public game is live.
+
+## Verification
 
 ```powershell
-php artisan test tests/Feature/PlayForMemoriesTest.php
+php artisan test tests/Feature/PlayForMemoriesTest.php tests/Feature/MemoryAccountTest.php tests/Feature/MemoryReportTest.php tests/Unit/MemoryScoringTest.php tests/Unit/MemoryYearTest.php
+php scripts/qa/memory-year.php
+node scripts/qa/check-memory-year.mjs
 npx.cmd playwright test --config playwright.play-for-memories.config.ts
 php artisan test tests/Feature/Deployment/AtomicDeploymentScriptTest.php
 ```
-
-[Artwork and generation prompts](illustrations.md)

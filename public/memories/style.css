@@ -255,7 +255,8 @@ details .secondary { margin-inline: auto }
 .cards .covered img { width: 54%; opacity: .8; transform: rotate(12deg); margin-inline: auto }
 .cards img { margin: 0; max-height: 76px }
 .matched svg { background: white; border-radius: 50%; top: 13px; right: 3px }
-.words button { padding: 20px 0 }
+.grid button, .list li, .clues span { overflow-wrap: anywhere }
+.words button { padding: 20px 2px }
 .words [aria-pressed=true]::after { top: 1px; right: 1px; font-size: 12px; width: 18px; height: 18px }
 .solved { margin-top: 10px; padding: 11px 8px; border-radius: 12px; background: #e6f8ef; color: var(--green) }
 .solved b { display: block }
@@ -293,11 +294,11 @@ dialog .primary { margin-block: 22px 4px }
 .secondary:disabled { opacity: .65 }
 .postcard {
     display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 5px; margin: 18px auto 12px; max-width: 490px;
+    gap: 5px; margin: 18px auto 12px; max-width: 415px;
 }
 .postcard button {
-    aspect-ratio: 226 / 209; border-radius: 7px; position: relative;
-    background: #e0eff8 url(art/postcard.webp) no-repeat;
+    aspect-ratio: var(--piece-aspect); border-radius: 7px; position: relative;
+    background: #e0eff8 var(--picture) no-repeat;
     background-size: 300% 200%;
 }
 .postcard button[aria-pressed=true] {

@@ -45,6 +45,7 @@
         <a href="{{ route('about') }}">About LoLo</a>
         <a href="{{ route('faq') }}">FAQs</a>
         <a href="{{ route('blog.index') }}">Resources</a>
+        <x-memory-challenge-link />
         <a href="mailto:hello@carelolo.com">Contact</a>
         <a href="{{ route('legal.index') }}">Legal & privacy</a>
     </nav>

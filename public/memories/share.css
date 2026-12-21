@@ -1,0 +1,49 @@
+#share-invite { overscroll-behavior: contain }
+#share-invite [hidden] { display: none }
+#share-invite h2 { color: var(--evergreen) }
+#share-invite .close { margin: -7px -7px 4px 8px }
+#share-invite .primary, #story-copy { width: 100%; margin: 14px 0 }
+#share-invite .secondary { text-decoration: none }
+#invite-title:focus { outline: none }
+.invite-preview, .invite-image {
+    display: flex; align-items: center; gap: 16px;
+    background: #fff5d8; border-radius: 17px; margin-block: 18px 10px;
+    padding: 18px; color: var(--evergreen);
+}
+.invite-preview p { margin: 0; font: 600 1.12rem/1.35 var(--serif) }
+.invite-image { background: var(--faint); color: var(--ink) }
+.invite-image img { border-radius: 7px; width: min(32%, 108px); height: auto }
+.invite-image p { margin: 0 0 12px }
+#invite-options {
+    display: flex; align-items: center; gap: .6rem; padding-block: 7px; min-height: 48px;
+    font-size: .94rem; cursor: pointer;
+}
+#invite-score { width: 24px; height: 24px; flex: none; accent-color: var(--purple) }
+.invite-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px }
+.invite-actions > * {
+    display: flex; justify-content: center; align-items: center; gap: .5em;
+    padding: 12px 4px; min-height: 56px; border: 1.5px solid #d5c6e8; border-radius: 15px;
+    text-decoration: none; color: var(--ink); font-weight: 635;
+}
+.invite-actions > *:hover { background: var(--faint) }
+.invite-actions svg { color: var(--purple); width: 1.3em; height: 1.3em }
+.invite-caption { font-size: .88rem; color: var(--muted); margin: 16px 0 0; text-align: center }
+#invite-status { color: var(--evergreen); font-weight: 630; margin-bottom: 0 }
+#invite-status:empty { display: none }
+#invite-address { width: 100%; margin-top: 12px; padding: 12px; border: 1px solid var(--muted); border-radius: 10px }
+#invite-back { margin-bottom: 12px }
+@media (max-width: 480px) {
+    #share-invite { padding: 18px }
+    #share-invite h2 { font-size: 1.36rem }
+    .invite-preview, .invite-image { padding: 13px; gap: 10px }
+    .invite-preview p { font-size: 1.04rem }
+    .invite-preview img { width: 48px; height: 48px }
+    .invite-actions { gap: 9px }
+    .invite-actions > * { gap: .32em; font-size: .9rem }
+    .invite-image .secondary { padding-inline: 12px }
+}
+@media (max-width: 355px) {
+    .invite-actions { grid-template-columns: 1fr }
+    .invite-image { flex-direction: column; text-align: center }
+    #story-save { margin-inline: auto }
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play for Memories · Social calendar</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#243d36;background:#faf7f1;font:17px/1.5 system-ui,sans-serif}
+main{width:min(1080px,93%);margin:30px auto}h1,h2{font:700 clamp(32px,4vw,47px)/1.07 Georgia;letter-spacing:-.03em;margin:10px 0}
+h2{font-size:30px}small,.label{color:#6733ae;font-weight:700}p{margin:9px 0 16px}
+a{color:#5d269e;font-weight:650}button,select{border:1px solid #d5c9e6;background:white;color:#56228f;cursor:pointer;border-radius:11px;font:inherit;min-height:44px;padding:8px 14px;font-weight:650;max-width:100%}button:disabled{opacity:.42}
+.tools,.links,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.tools{margin:24px 0 16px}.tools select{flex:1}
+.links a{font-size:.93rem}.row{justify-content:space-between}.row button{font-size:15px;min-height:38px}
+article{background:white;border:1px solid #e6deef;border-radius:18px;padding:22px;display:grid;grid-template-columns:42% 1fr;gap:26px}
+img{display:block;width:100%;border-radius:11px;margin-bottom:12px}.caption{font-size:16px;background:#f6f2fd;border-radius:10px;padding:12px;overflow-wrap:anywhere;white-space:pre-wrap;margin:7px 0 16px}
+details{margin-top:13px}summary{cursor:pointer;font-weight:650;color:#5d269e}.notice{font-size:.92rem;color:#59635f}
+@media(max-width:730px){article{display:block;padding:14px}.links{margin-bottom:20px}.tools select{flex:auto;width:100%}.tools button{flex:1}}
+</style>
+<main>
+<div class="row"><strong>LoLo Care &nbsp;·&nbsp; Play for Memories</strong><a href="Posting-calendar.csv">All captions and dates (CSV)</a></div>
+<h1>Daily posting calendar</h1>
+<p>Choose the date in Eastern time. Use the feed image on Facebook or Instagram, or add a link sticker to the Story. Each puzzle closes at midnight. Check the <a href="https://carelolo.com/play-for-memories" target="_blank" rel="noopener">live challenge</a> before posting.</p>
+<div class="tools"><button id="prev">← Previous</button><select aria-label="Posting day" id="days"></select><button id="next">Next →</button></div>
+<article><div><a id="open"><img id="image" alt=""></a>
+<div class="links"><a id="feed">Feed · 4∶5</a><a id="story">Story · 9∶16</a><a id="raw">Screenshot</a></div>
+<p class="notice">Select an image link to save the full-size JPG. The screenshot shows the game without the social frame.</p></div>
+<div><small id="date"></small><h2 id="title"></h2><p class="notice" role="status" id="notice">Captions are ready to copy.</p>
+<div id="copy"></div></div></article>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id);
+const rows=JSON.parse($('data').textContent);
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+rows.forEach((r,i)=>$('days').add(new Option(r['Date (Eastern)']+' · Day '+r.Day+' · '+r.Game,i)));
+$('days').selectedIndex=Math.max(0,rows.findIndex(r=>r['Date (Eastern)']===today));
+function render(){
+ const i=$('days').selectedIndex,r=rows[i],date=r['Date (Eastern)'];
+ $('prev').disabled=i===0;$('next').disabled=i===rows.length-1;
+ $('date').textContent='Day '+r.Day+' of 365 · '+date+' Eastern';$('title').textContent=r.Game;
+ $('copy').replaceChildren();$('notice').textContent='Captions are ready to copy.';
+ for(const [id,folder] of [['feed','Feed'],['story','Stories'],['raw','Screenshots']]){
+   const src=folder+'/'+date.slice(0,7)+'/'+r.File;
+   $(id).href=src;$(id).download=r.File;
+   if(id==='feed'){$('image').src=src;$('image').alt=r['Image alt text'];$('open').href=src}
+ }
+ for(const key of ['Facebook caption','Instagram caption','Instagram Story link sticker','Image alt text']){
+    const head=document.createElement('div'), label=document.createElement('strong'), b=document.createElement('button'), text=document.createElement('div');
+    head.className='row';label.textContent=key;b.textContent='Copy';text.className='caption';text.textContent=r[key];
+    b.onclick=async()=>{try{await navigator.clipboard.writeText(text.textContent);$('notice').textContent=key+' copied.'}catch{getSelection().selectAllChildren(text);$('notice').textContent='Text selected. Use your device’s Copy command.'}};
+    head.append(label,b);$('copy').append(head,text);
+ }
+}
+$('days').onchange=render;
+$('prev').onclick=()=>{$('days').selectedIndex--;render()};
+$('next').onclick=()=>{$('days').selectedIndex++;render()};
+render();
+</script></html>

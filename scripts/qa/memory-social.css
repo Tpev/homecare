@@ -1,0 +1,33 @@
+/* Surround the rendered game without altering its contents. All sizes here are doubled by Chromium. */
+body {margin:0; background:#fffdf9}
+#sheet {position:relative; isolation:isolate; width:540px; overflow:hidden; background:linear-gradient(148deg, #fff8eb 0%, #fffdf8 53%, var(--tile) 100%)}
+#cover {position:relative; z-index:1; height:100%; display:flex; flex-direction:column; padding:24px 24px 20px}
+#sheet.feed {height:675px}
+#sheet.stories {height:960px}
+#sheet.stories #cover {padding:113px 25px 138px}
+.topline {display:flex; align-items:center; justify-content:space-between; height:42px}
+.topline b {font:700 33px/1 'Source Serif',Georgia,serif; color:#23483f; letter-spacing:-1.3px; display:flex; align-items:center; gap:9px}
+.bloom {width:33px}
+.wordmark {width:82px}
+.dateline {text-align:center; font-size:15px; font-weight:650; color:#623591; white-space:pre; margin-top:10px}
+.stage {flex:1; display:grid; place-items:center; min-height:0; position:relative; margin:17px 0}
+#preview {position:absolute; margin:0; width:506px; max-width:none; transform:scale(var(--fit,1)); transform-origin:center}
+.invite {color:white; background:#572b8c; font-size:17px; font-weight:500; text-align:center; border-radius:17px; padding:11px 6px; line-height:1.35}
+.invite strong {display:block; font-size:20px; font-weight:720}
+.motif {position:absolute; opacity:.11; width:188px; z-index:0}
+.motif-0 {left:-90px; top:20%}
+.motif-1 {right:-100px; bottom:10%; width:240px; transform:rotate(37deg)}
+.motif-2 {left:20px; bottom:2%; width:70px}
+.motif-3 {right:-60px; top:-54px}
+.stories .motif-0 {top:-33px}
+.stories .motif-1 {bottom:-30px}
+.stories .motif-2 {bottom:6%; left:60px}
+.stories .motif-3 {top:11%; right:-112px}
+#sheet.raw {background:#fffdf9; height:980px}
+.raw .motif,.raw .topline,.raw .dateline,.raw .invite {display:none}
+.raw #cover {padding:0}
+.raw .stage {margin:0}
+.raw #preview {top:0; left:17px; transform:none}
+
+.review-top, main.review {display:none!important}
+#sheet #preview {outline:0}

@@ -2,72 +2,115 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MemoryPlayer;
+use App\Services\MemoryCompetition;
+use App\Services\MemoryPuzzles;
+use App\Services\MemoryScoring;
 use App\Services\PlayForMemoriesBoard;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class PlayForMemoriesController extends Controller
 {
-    private const COOKIE = 'memories_player';
+    public function __construct(private readonly MemoryCompetition $competition) {}
 
-    private const PATH = '/play-for-memories';
-
-    // Each game awards 40 for completion, plus up to 60 in these increments.
-    private const SCORE_STEPS = [12, 20, 20, 10, 20, 20, 20, 20, 20, 10];
-
-    private const HEADERS = [
-        'X-Robots-Tag' => 'noindex, nofollow',
-        'Cache-Control' => 'no-store, private',
-        'Referrer-Policy' => 'no-referrer',
-    ];
-
-    public function index(): Response
+    public function index(Request $request, MemoryPuzzles $puzzles): View
     {
-        // Keep the original cache key so existing previews keep their first day.
-        $start = Cache::store(app()->runningUnitTests() ? 'array' : 'file')
-            ->rememberForever('memories-week-one-'.app()->environment(), fn () => today());
-        $day = 1 + (int) $start->diffInDays(today(), true) % count(self::SCORE_STEPS);
+        $date = $this->competition->today();
+        $player = $request->attributes->get('memoryPlayer');
+        $this->competition->visit($player, $date, $request->query('utm_source'));
+        $day = $this->competition->game($date);
+        $game = config('memories.games')[$day - 1] + $puzzles->tip($date->toDateString());
+        $stats = $this->competition->stats($player, $date);
+        $state = [
+            'day' => $day, 'date' => $date->toDateString(), 'game' => $game,
+            'reset' => $date->addDay()->getTimestamp(), 'serverTime' => time(), 'stats' => $stats,
+            'registered' => $player->registered(), 'listed' => $player->listed,
+        ];
+        $avatars = MemoryPlayer::AVATARS;
 
-        return response()->view('play-for-memories', ['day' => $day], 200, self::HEADERS);
+        return view('play-for-memories', compact('date', 'day', 'game', 'stats', 'state', 'player', 'avatars'));
+    }
+
+    private function current(Request $request): CarbonImmutable
+    {
+        $today = $this->competition->today();
+        if ($request->input('date') !== $today->toDateString() || $request->input('game') !== $this->competition->game($today)) {
+            abort(409, 'This challenge has closed. Open today’s game to earn points.');
+        }
+
+        return $today;
+    }
+
+    public function start(Request $request, MemoryScoring $scoring): JsonResponse
+    {
+        $today = $this->current($request);
+        $player = $request->attributes->get('memoryPlayer');
+        $this->competition->visit($player, $today);
+        $this->competition->days($player)->where('day', $today->toDateString())->increment('starts');
+
+        return response()->json(['puzzle' => $scoring->puzzle($this->competition->game($today), $today->toDateString())]);
+    }
+
+    public function finish(Request $request, MemoryScoring $scoring): JsonResponse
+    {
+        $today = $this->current($request);
+        $data = $request->validate([
+            'proof' => ['required', 'list', 'max:2048'], 'score' => ['prohibited'], 'bonus' => ['prohibited'],
+        ]);
+        $player = $request->attributes->get('memoryPlayer');
+        $score = $scoring->score($this->competition->game($today), $today->toDateString(), $data['proof']);
+        $this->competition->finish($player, $today, $score);
+
+        return response()->json(['score' => $score, 'stats' => $this->competition->stats($player, $today)]);
     }
 
     public function leaderboard(Request $request, PlayForMemoriesBoard $board): JsonResponse
     {
-        return response()->json($board->standings($request->cookie(self::COOKIE)), 200, self::HEADERS);
+        $request->validate(['period' => 'sometimes|in:month,global', 'page' => 'sometimes|integer|min:1|max:100000']);
+
+        return response()->json($board->standings(
+            $request->attributes->get('memoryPlayer'), $this->competition->today(),
+            $request->input('period', 'month'), $request->integer('page', 1)
+        ));
     }
 
-    public function save(Request $request, PlayForMemoriesBoard $board): JsonResponse
+    public function archive(Request $request): JsonResponse
     {
-        $rules = [
-            'name' => ['bail', 'required', 'string', 'max:24', "regex:/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’'-]*$/uD"],
-            'scores' => ['required', 'list', 'size:'.count(self::SCORE_STEPS)],
-        ];
-        foreach (self::SCORE_STEPS as $day => $step) {
-            $rules["scores.$day"] = ['bail', 'nullable', 'integer:strict', Rule::in(range(40, 100, $step))];
+        $request->validate(['page' => 'sometimes|integer|min:1|max:1000']);
+        $player = $request->attributes->get('memoryPlayer');
+        $last = $this->competition->today()->subDays(1 + 14 * ($request->integer('page', 1) - 1));
+        $records = $this->competition->days($player)
+            ->whereBetween('day', [$last->subDays(13)->toDateString(), $last->toDateString()])->get()->keyBy('day');
+        $days = [];
+        for ($i = 0; $i < 14; $i++) {
+            $day = $last->subDays($i);
+            if ($day->toDateString() < MemoryCompetition::FIRST_DAY) {
+                break;
+            }
+            $result = $records->get($day->toDateString());
+            $game = $this->competition->game($day);
+            $days[] = [
+                'date' => $day->format('D, M j, Y'), 'game' => $game, 'name' => config('memories.games')[$game - 1]['name'],
+                'points' => $result?->score === null ? null : $result->score + $result->bonus,
+            ];
         }
 
-        $data = $request->validate($rules, [
-            'name.regex' => 'Start with a letter or number. You can also use spaces, periods, hyphens and apostrophes.',
+        return response()->json(['days' => $days, 'next' => $last->subDays(14)->toDateString() >= MemoryCompetition::FIRST_DAY]);
+    }
+
+    public function action(Request $request): JsonResponse
+    {
+        $data = $request->validate(['action' => ['required', 'string', Rule::in([...MemoryCompetition::CHANNELS, 'donate'])]]);
+        DB::table('memory_actions')->insertOrIgnore([
+            'player_id' => $request->attributes->get('memoryPlayer')->id,
+            'day' => $this->competition->today()->toDateString(), 'action' => $data['action'],
         ]);
-        if (! array_filter($data['scores'])) {
-            throw ValidationException::withMessages(['scores' => 'Finish a challenge before joining the leaderboard.']);
-        }
 
-        $id = $request->cookie(self::COOKIE) ?? Str::random(40);
-        $standings = $board->save($id, Str::squish($data['name']), $data['scores']);
-
-        return response()->json($standings, 200, self::HEADERS)
-            ->cookie(self::COOKIE, $id, PlayForMemoriesBoard::LIFETIME_MINUTES, self::PATH, null, $request->isSecure(), true, false, 'lax');
-    }
-
-    public function leave(Request $request, PlayForMemoriesBoard $board): JsonResponse
-    {
-        return response()->json($board->leave($request->cookie(self::COOKIE)), 200, self::HEADERS)
-            ->withoutCookie(self::COOKIE, self::PATH);
+        return response()->json(['ok' => true]);
     }
 }

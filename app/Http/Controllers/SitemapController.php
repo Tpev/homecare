@@ -26,6 +26,10 @@ class SitemapController extends Controller
             ['url' => route('blog.index'), 'lastmod' => BlogPost::published()->max('last_published_at'), 'priority' => '0.9', 'changefreq' => 'daily'],
         ];
 
+        if (config('memories.discoverable')) {
+            $entries[] = ['url' => route('play-for-memories'), 'lastmod' => null, 'priority' => '0.8', 'changefreq' => 'daily'];
+        }
+
         if (! CaregiverPrelaunch::enabled()) {
             $entries[] = ['url' => route('caregivers.search'), 'lastmod' => null, 'priority' => '0.9', 'changefreq' => 'weekly'];
         }

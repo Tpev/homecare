@@ -1,0 +1,137 @@
+[hidden] { display: none !important }
+.hero-actions, .hero-share, .section-title, .streak-num, .week, .score-grid > a, .streak-award,
+.about, .paging, .row-links, .archive-row { display: flex; align-items: center }
+.hero-actions { gap: 20px; flex-wrap: wrap }
+.hero-share { gap: 8px; color: #382058; min-height: 48px; font-size: .96rem; font-weight: 650 }
+.hero-share:hover { text-decoration: underline }
+.eyebrow span { font-size: 1.32em }
+.section-title { margin: 24px auto 12px; justify-content: space-between }
+.section-title h2 { font-size: 1.7rem }
+.score-grid { display: grid; grid-template-columns: 2.05fr 1fr 1fr; gap: 16px }
+.score-grid > * { min-width: 0; border-radius: 20px; padding: 22px 18px; border: 1px solid var(--line) }
+.score-grid h3 { font-weight: 690; font-size: 1.06rem; letter-spacing: -.025em }
+.score-grid span { font-size: .88rem; color: var(--muted) }
+.score-grid > a { gap: 12px; color: var(--ink); text-decoration: none }
+.score-grid > a:hover { border-color: var(--purple) }
+.score-grid > a svg { margin-left: auto; width: 1.1em }
+.score-grid > a img, .streak-num img { width: clamp(48px, 4vw, 64px); height: 66px }
+.streak-box { background: white; display: flex; align-items: center; gap: 16px; justify-content: space-between }
+.streak-num { gap: 10px }
+.streak-num span { font-size: .81rem }
+.week { gap: 6px }
+.week span { display: grid; justify-items: center; gap: 5px; font-weight: 580; font-size: .72rem }
+.week i { border-radius: 100%; background: #f7f5fa; width: 1.79rem; aspect-ratio: 1; display: grid; place-items: center; font-style: normal; font-size: .8rem }
+.week .current { font-weight: 720; color: var(--purple) }
+.week .current:not(.done) i { background: var(--faint); outline: 2px solid #8455bf; outline-offset: -2px }
+.week i img { width: 100% }
+.monthly { background: #fff6db; border-color: #f5e4ad }
+.archive-link { background: #eef6e9; border-color: #d7e8d0 }
+.guest-note { color: var(--muted); font-size: .93rem; margin-top: 20px; text-align: center; text-wrap: pretty }
+.guest-note a { font-weight: 640 }
+.about { align-items: flex-start; gap: 22px; border-top: 1px solid var(--line); padding: 30px 12px 0; margin-top: 32px }
+.about h2 { font-size: 1.5rem }
+.about p { margin: 10px 0; line-height: 1.62; max-width: 85ch }
+.about details { margin: 0 }
+.about summary { padding: 8px 0 }
+.profile .panel { padding-top: 28px }
+.profile .note { overflow-wrap: anywhere }
+.profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 14px 0 }
+.profile-stats span { background: var(--faint); padding: 12px 4px; font-size: .9rem; border-radius: 13px }
+.profile-stats b { display: block; font-size: 1.32rem; color: var(--deep) }
+.account-form { max-width: 480px; text-align: left; margin: 14px auto 0 }
+.account-form label, .account-form legend { font-weight: 650 }
+.account-form label { display: block; margin: 0; cursor: pointer }
+.account-form label > input:not([type=checkbox],[type=radio]) {
+    background: white; display: block; margin-top: 7px; padding: 12px 14px; border-radius: 12px;
+    width: 100%; border: 1px solid #877f94; font-weight: 480;
+}
+.account-form .primary { margin: 18px auto 6px; width: 100% }
+.account-form fieldset { margin: 16px 0; padding: 0; border: none; min-width: 0 }
+.account-form legend { margin-bottom: 6px; padding: 0 }
+.avatars { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px }
+.avatars label { position: relative; border-radius: 14px }
+.avatars input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; opacity: 0 }
+.avatars img { width: 100%; aspect-ratio: 1; background: #fffaf3; border: 2px solid var(--line); border-radius: 14px; padding: 5px }
+.avatars input:checked + img { background: var(--faint); border: 3px solid var(--purple) }
+.avatars input:focus-visible + img { outline: 3px solid #0064ac; outline-offset: 3px }
+.account-form label.opt-in { display: flex; gap: 12px; align-items: flex-start; padding-top: 6px }
+.opt-in input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--purple) }
+.opt-in small { display: block; font-size: .9rem; font-weight: 440; margin-top: 6px; color: var(--muted) }
+.row-links { justify-content: space-around }
+.danger { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--line) }
+.danger summary, .danger button { color: #85352e }
+.profile .sent { color: var(--green); overflow-wrap: anywhere }
+.period { display: flex; background: var(--faint); border-radius: 40px; padding: 5px; margin: 18px auto 0; max-width: 440px }
+.period button { font-weight: 650; color: var(--deep); border-radius: 30px; width: 50%; min-height: 46px; font-size: .95rem }
+.period [aria-pressed=true] { color: white; background: var(--purple) }
+.personal { background: var(--ivory); color: var(--evergreen); font-weight: 650; margin: 10px 0 }
+.standings { margin-top: 16px }
+.standings img { display: inline-block; vertical-align: middle; width: 34px; height: 34px; margin-right: 7px }
+.standings table { font-variant-numeric: tabular-nums }
+.paging { justify-content: space-between; gap: 10px }
+.archive-row { gap: 14px; border-bottom: 1px solid var(--line); padding: 12px 0; text-align: left }
+.archive-row img { width: 50px; height: 50px }
+.archive-row span { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: .91rem }
+.archive-row small { color: var(--muted) }
+.results :is(.primary,.secondary,.link) { margin: 16px auto 0; width: fit-content }
+.streak-award { gap: 18px; background: #fff6dd; padding: 14px; margin: 18px auto 12px; border-radius: 18px; text-align: left; justify-content: center }
+.streak-award img { width: 60px; height: 60px }
+@media (max-width: 1190px) {
+    .score-grid { grid-template-columns: 1.5fr 1fr 1fr }
+    .streak-box { flex-direction: column; padding: 10px 16px 14px; gap: 10px }
+    .streak-num img { height: 48px }
+    .streak-num span { display: none }
+    .week { width: 100%; justify-content: space-between; gap: 2px }
+    .score-grid > a { padding-inline: 12px; gap: 8px }
+}
+@media (min-width: 681px) and (max-width: 980px) {
+    .hero-actions { gap: 5px 12px }
+    .hero-actions .primary.large { padding-inline: 18px; font-size: 1rem }
+    .hero-share { font-size: .85rem; gap: 5px }
+    .score-grid { grid-template-columns: 1.8fr 1fr 1fr; gap: 8px }
+    .score-grid > a { flex-direction: column; justify-content: center; text-align: center; gap: 3px; padding: 8px }
+    .score-grid > a svg { display: none }
+    .week i { width: 1.55rem }
+}
+@media (max-width: 680px) {
+    .hero-actions { display: grid; gap: 4px; justify-items: center }
+    .hero-share { min-height: 44px; font-size: .93rem }
+    .hero-copy { padding-top: 18px; padding-bottom: 43% }
+    .hero:is(.day-8, .day-9, .day-10) .hero-copy { padding-bottom: 49% }
+    .hero::after, .hero:not(.day-1)::after { background: linear-gradient(var(--wash), var(--wash) 14%, transparent 36%) }
+    .section-title { margin: 14px 0 8px }
+    .section-title h2 { font-size: clamp(1.18rem,6vw,1.42rem) }
+    .section-title .link { font-size: .88rem; gap: 4px }
+    .score-grid { grid-template-columns: repeat(2, 1fr); gap: 10px }
+    .streak-box { grid-column: span 2; padding: 10px 10px 13px; gap: 8px }
+    .streak-num img { width: 42px; height: 42px }
+    .streak-num span { display: block }
+    .streak-num { text-align: center }
+    .streak-num h3 { font-size: 1rem }
+    .week { max-width: 400px }
+    .week i { width: 1.7rem }
+    .score-grid > a { flex-direction: column; text-align: center; padding: 10px 3px; gap: 4px }
+    .score-grid > a img { height: 48px; width: 52px }
+    .score-grid > a svg { display: none }
+    .score-grid > a h3 { font-size: .99rem }
+    .score-grid > a span { font-size: .84rem }
+    .guest-note { font-size: .9rem; text-wrap: balance }
+    .about { margin-top: 22px; padding: 22px 0 0; display: block }
+    .about img { display: none }
+    .about p, .about summary { font-size: .94rem }
+    .profile-stats span { font-size: .83rem }
+    .standings td img { display: none }
+    .archive-row { font-size: .91rem; gap: 7px }
+    .archive-row img { width: 38px; margin-right: 0 }
+    .utilities .link, .utilities a { font-size: .86rem; gap: 4px }
+    .results .primary, .results .secondary { width: 100% }
+    .avatars { grid-template-columns: repeat(3,minmax(0,1fr)); margin-inline: auto; max-width: 260px }
+    .avatars img { max-height: 70px }
+}
+@media (max-width: 360px) {
+    .week span { font-size: .68rem }
+    .week i { width: 1.5rem }
+    .utilities svg { display: none }
+    .section-title .link svg { display: none }
+    .period button { font-size: .85rem }
+}

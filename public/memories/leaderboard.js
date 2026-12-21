@@ -1,103 +1,93 @@
 import { art, icon } from './week.js';
 
-const endpoint = '/play-for-memories/leaderboard';
-let pending = Promise.resolve();
-
-async function request(method = 'GET', body) {
-    const response = await fetch(endpoint, {
-        method, body: JSON.stringify(body),
-        headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('[name="csrf-token"]').content,
-        },
-    });
-    if (response.status === 419) throw new Error('Please refresh the page to renew your session.');
-    if (response.status === 422) {
-        const result = await response.json();
-        throw new Error(result.errors?.name?.[0] || 'Please check the nickname and try again.');
+function paging(root, page, next, display) {
+    const area = root.querySelector('.paging');
+    area.replaceChildren();
+    for (const [label, target] of [['Previous', page - 1], ['Next', page + 1]]) {
+        if (target < 1 || (target > page && !next)) continue;
+        const control = document.createElement('button');
+        control.textContent = label;
+        control.className = 'secondary';
+        control.onclick = () => display(target);
+        area.appendChild(control);
     }
-    if (!response.ok) throw new Error('The board is unavailable. Please try again later.');
-    return response.json();
 }
 
-// Only a browser that already opted in can automatically update its row.
-function updateBoard(scores, notice) {
-    pending = pending.then(async () => {
-        const {me} = await request();
-        if (me) await request('POST', {name: me.name, scores});
-    }).catch(() => {
-        notice.textContent = 'Couldn’t sync with the leaderboard. You can try again on the board.';
-    });
-}
-
-async function showBoard(main, show, scores) {
-    const points = scores.filter(Boolean).sort((a, b) => b - a).slice(0, 5).reduce((a, b) => a + b, 0);
-    show(`
+export function records(root, state, api, archive) {
+    const signup = state.listed ? '' : '<a class="secondary join" href="#profile">' +
+        (state.registered ? 'Join the leaderboard' : 'Sign up to join') + '</a>';
+    root.innerHTML = `
         <div class="game board">
-            <div class="utilities"><a href="#home">${icon('back')} All games</a></div>
+            <div class="utilities"><a href="#home">${icon('back')} Today’s game</a>
+                <button class="link" data-share>${icon('invite')} Invite friends</button></div>
             <section class="panel">
-                ${art('trophy', 'spot')}
-                <h1>10-day leaderboard</h1>
-                <p>Your best five days count. Players with the same score share a rank.</p>
-                <div class="personal">My score <strong>${points} / 500</strong></div>
-                <div class="standings" aria-live="polite">Loading scores…</div>
-                <p role="alert" class="notice"></p>
+                ${art(archive ? 'day-9' : 'trophy', 'spot')}
+                <h1>${archive ? 'Challenge archive' : 'Leaderboard'}</h1>
+                ${archive ? '<p>Past games are closed. Only today’s challenge earns points.</p>' : `
+                    <div class="period"><button data-period="month">This month</button><button data-period="global">Global</button></div>
+                    <p class="note period-caption"></p>
+                    <div class="personal"></div>
+                    ${signup}`}
+                <div class="standings" aria-live="polite"></div>
+                <div class="paging"></div>
+                <a class="link" href="#challenge">Play today’s challenge ${icon('arrow')}</a>
             </section>
-        </div>`);
-    const area = main.querySelector('.standings');
-    const error = main.querySelector('.notice');
-    const showError = e => { error.textContent = e instanceof TypeError ? 'Check your connection and try again.' : e.message; };
-
-    function render({me, entries}) {
-        error.textContent = '';
-        area.innerHTML = `
-            ${entries.length ? `<table>
-                <thead><tr><th>Rank</th><th>Player</th><th>Days</th><th>Points</th></tr></thead>
-                <tbody></tbody></table>` : '<p>No players have joined yet.</p>'}
-            ${points ? `<form>
-                    <label for="nickname">${me ? 'Your nickname' : 'Join with a nickname'}</label>
-                    <p class="note" id="board-visibility">Anyone with the link can see your nickname, days played and points. Choose a nickname that keeps your identity private.</p>
-                    <div class="entry"><input id="nickname" aria-describedby="board-visibility" autocomplete="off" placeholder="e.g. Bluebell" maxlength="24" required>
-                    <button class="primary">${me ? 'Update' : 'Join board'}</button></div>
-                </form>` : '<a class="secondary" href="#home">Play a game to join</a>'}
-            ${me ? '<button class="link leave">Leave leaderboard</button>' : ''}
-            <p class="note">Joining is optional. Scores update as you play. Leave anytime. Entries expire after 30 days of inactivity.</p>`;
-        const tbody = area.querySelector('tbody');
-        for (const row of entries) {
-            const tr = tbody.insertRow();
-            if (row.me) tr.className = 'mine';
-            for (const text of [row.rank, row.name + (row.me ? ' (you)' : ''), row.days, row.points]) {
-                tr.insertCell().textContent = text;
+        </div>`;
+    const area = root.querySelector('.standings');
+    const periods = root.querySelectorAll('[data-period]');
+    let period = 'month';
+    let request = 0;
+    async function display(page) {
+        const id = ++request;
+        area.textContent = 'Loading…';
+        root.querySelector('.paging').replaceChildren();
+        if (!archive) {
+            periods.forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.period === period));
+            root.querySelector('.period-caption').textContent = (period === 'month' ? 'This calendar month' : 'All time') +
+                ' · Daily bests plus streak bonuses. Tied players share a rank.';
+            root.querySelector('.personal').textContent = '';
+        }
+        try {
+            const result = await api((archive ? '/archive?' : '/leaderboard?period=' + period + '&') + 'page=' + page);
+            if (request !== id) return;
+            if (archive) {
+                area.innerHTML = result.days.map(day => `
+                    <div class="archive-row">${art('day-' + day.game)}
+                        <div><small>${day.date}</small><br><b>${day.name}</b></div>
+                        <span>${day.points === null ? 'Closed' : day.points + ' pts'}</span>
+                    </div>`).join('') || '<p>Your first archived challenge will appear here tomorrow.</p>';
+            } else {
+                const total = period === 'month' ? state.stats.monthly : state.stats.points;
+                root.querySelector('.personal').textContent = (result.me ? 'Your rank · #' + result.me.rank + '  ·  ' : 'Your score · ') +
+                    total.toLocaleString() + ' points';
+                area.innerHTML = result.entries.length ?
+                    '<table><thead><tr><th>Rank</th><th>Player</th><th>Days</th><th>Points</th></tr></thead><tbody></tbody></table>' :
+                    '<p>No scores on the board yet. Complete today’s challenge to get started.</p>';
+                for (const entry of result.entries) {
+                    const tr = area.querySelector('tbody').insertRow();
+                    if (entry.me) tr.className = 'mine';
+                    tr.insertCell().textContent = entry.rank;
+                    const cell = tr.insertCell();
+                    const picture = new Image();
+                    picture.alt = '';
+                    picture.src = '/memories/art/' + entry.avatar + '.webp';
+                    cell.append(picture, entry.name + (entry.me ? ' (you)' : ''));
+                    tr.insertCell().textContent = entry.days;
+                    tr.insertCell().textContent = entry.points.toLocaleString();
+                }
             }
+            paging(root, page, result.next, display);
+            if (page > 1) root.scrollIntoView();
+        } catch (error) {
+            if (request !== id) return;
+            area.textContent = error.message;
+            const retry = document.createElement('button');
+            retry.className = 'secondary';
+            retry.textContent = 'Try again';
+            retry.onclick = () => display(page);
+            area.appendChild(retry);
         }
-        const input = area.querySelector('#nickname');
-        if (input) {
-            input.value = me?.name ?? '';
-            input.form.onsubmit = e => {
-                e.preventDefault();
-                save('POST', {name: input.value.trim(), scores});
-            };
-        }
-        if (me) area.querySelector('.leave').onclick = () => save('DELETE');
     }
-
-    function save(method, body) {
-        area.querySelectorAll('button').forEach(button => { button.disabled = true; });
-        pending = request(method, body).then(render).catch(e => {
-            area.querySelectorAll('button').forEach(button => { button.disabled = false; });
-            showError(e);
-        });
-    }
-
-    try {
-        await pending;
-        render(await request());
-    } catch (e) {
-        showError(e);
-        area.innerHTML = '<button class="secondary">Try again</button>';
-        area.querySelector('button').onclick = () => showBoard(main, show, scores);
-    }
+    periods.forEach(btn => { btn.onclick = () => { period = btn.dataset.period; display(1); }; });
+    display(1);
 }
-
-export { showBoard, updateBoard };

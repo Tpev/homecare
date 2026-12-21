@@ -1,0 +1,69 @@
+body { background: #faf9f5; font-variant-numeric: tabular-nums }
+.report-bar, .report-heading, h1, .periods, .pagination, .activity div, .game-label, .rate {
+    display: flex; align-items: center; gap: 12px;
+}
+.report-bar { min-height: 76px; font-size: .94rem }
+.report-bar span { border-left: 1px solid var(--line); padding-left: 16px; color: var(--muted) }
+.report-bar a { margin-left: auto }
+a { font-weight: 630; padding-block: 12px }
+main.wrap { padding-block: 34px 70px }
+h1, h2, strong, dd { color: var(--evergreen) }
+h2 { font-size: 1.52rem; margin-bottom: 12px }
+p { font-size: .92rem; color: var(--muted); margin-top: 12px }
+.report-heading { justify-content: space-between; flex-wrap: wrap; gap: 20px }
+.periods { padding: 5px; background: #ece9f3; border-radius: 14px; gap: 0 }
+.periods a { padding: 11px 15px; color: #4a415f; text-decoration: none; font-size: .9rem; text-align: center; border-radius: 10px }
+.periods a:hover { background: #dfd6ed }
+.periods [aria-current], .periods [aria-current]:hover { color: white; background: var(--purple) }
+dl, dd { margin: 0 }
+.highlights, .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 24px }
+.highlights div, section { padding: 24px; border-radius: 20px; border: 1px solid var(--line); background: white }
+.highlights dt { font-weight: 620; font-size: .94rem }
+.highlights dd { font: 700 clamp(1.7rem, 3.6vw, 2.4rem)/1.14 var(--serif); margin-top: 9px }
+.highlights div:first-child { background: #e7f2eb; border-color: #cce4d5 }
+.highlights div:nth-child(2) { background: #f0e9fb; border-color: #e2d4f5 }
+.highlights div:nth-child(3) { background: #fff0c8; border-color: #f7e3ad }
+.highlights div:last-child { background: #fbeae2; border-color: #f7dacc }
+.summary { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.activity div { justify-content: space-between; padding-block: 16px; border-bottom: 1px solid var(--line) }
+.activity dd { font-size: 1.15rem; font-weight: 680 }
+.activity + p { margin-top: 22px }
+main > section { margin-top: 24px }
+table { font-size: .9rem; margin-bottom: 0 }
+table :is(th, td):nth-child(n) { text-align: right; overflow-wrap: normal }
+table th:first-child { text-align: left }
+table th { font-size: .9em; font-weight: 660 }
+table tbody th { color: var(--ink); font-size: 1em; font-weight: 570 }
+table tr:last-child > * { border-bottom: none }
+.channels :is(th, td) { padding: 6px 5px }
+.channels tfoot > tr > * { font-weight: 680; border-top: 2px solid var(--line); color: var(--evergreen); font-size: 1em }
+.game-label { line-height: 1.3 }
+.game-label time { display: block; font-size: .88em; color: var(--muted) }
+.rate { justify-content: flex-end; color: var(--green); font-weight: 670 }
+progress { height: 12px; width: clamp(44px, 5vw, 80px); accent-color: var(--green) }
+.pagination { justify-content: center; gap: 32px }
+@media (max-width: 960px) {
+    .highlights { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .breakdown-table, .breakdown-table tbody { display: block }
+    .breakdown-table thead { position: absolute; clip-path: inset(100%); width: 1px; overflow: hidden }
+    .breakdown-table tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+    .breakdown-table tbody tr, .breakdown-table th { display: block }
+    .breakdown-table tbody td { display: flex; align-items: center; justify-content: space-between; padding-block: 5px; border: none }
+    .breakdown-table td::before { content: attr(data-label); color: var(--muted) }
+    .breakdown-table tbody th { background: #f6f2fd; border: 0; border-radius: 12px; margin-bottom: 8px; padding: 10px }
+}
+@media (max-width: 740px) {
+    .summary, .breakdown-table tbody { grid-template-columns: minmax(0, 1fr) }
+    .highlights, .summary { gap: 12px }
+    .highlights div, section { padding: 16px; border-radius: 15px }
+    .report-bar { min-height: 64px; font-size: .84rem; gap: 9px }
+    .report-bar img { width: 70px }
+    .report-bar span { padding-left: 9px }
+    .report-heading h1 { font-size: 1.5rem }
+    .report-heading img { width: 31px; height: 31px }
+    .periods { width: 100% }
+    .periods a { flex: auto; padding: 12px 4px; font-size: .84rem }
+    .highlights div { display: flex; flex-direction: column; justify-content: space-between; padding: 14px }
+    .highlights dt { font-size: .86rem }
+    .highlights dd { font-size: 1.6rem; overflow-wrap: anywhere }
+}

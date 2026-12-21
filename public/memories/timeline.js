@@ -1,45 +1,7 @@
 import { button, icon } from './week.js';
 
-// Each round has the same shuffled starting order for everyone.
-const rounds = [
-    {
-        title: 'Taking flight',
-        events: [
-            // https://www.nps.gov/places/12-12-seconds-that-changed-the-world.htm
-            { year: 1903, label: 'The Wright Flyer takes off' },
-            // https://www.nasa.gov/mission/sts-1/
-            { year: 1981, label: 'NASA launches its first space shuttle' },
-            // https://loc.gov/exhibits/dreamofflight/dream-dream.html
-            { year: 1783, label: 'People first fly in a hot air balloon' },
-        ],
-        fact: 'The balloon stayed aloft for 25 minutes. The Wright Flyer’s first flight lasted just 12 seconds.',
-    },
-    {
-        title: 'Music on the move',
-        events: [
-            // https://newsroom.spotify.com/spotify-timeline/
-            { year: 2009, label: 'Spotify comes to mobile phones' },
-            // https://www.sony.com/en/SonyInfo/CorporateInfo/History/sonyhistory-e.html
-            { year: 1979, label: 'Sony introduces the cassette Walkman' },
-            { year: 1984, label: 'The first portable CD player arrives' },
-        ],
-        fact: 'Just five years after the first Walkman, Sony made a portable player about the size of four CD cases stacked together.',
-    },
-    {
-        title: 'Famous landmarks',
-        events: [
-            // https://www.sydneyoperahouse.com/our-story/50-years-extraordinary-moments
-            { year: 1973, label: 'The Sydney Opera House opens' },
-            // https://www.goldengate.org/bridge/history-research/statistics-data/faqs/
-            { year: 1937, label: 'The Golden Gate Bridge opens' },
-            // https://www.toureiffel.paris/en/the-monument/history
-            { year: 1889, label: 'The Eiffel Tower opens' },
-        ],
-        fact: 'The Eiffel Tower welcomed visitors to the Paris World’s Fair nearly half a century before cars crossed the Golden Gate Bridge.',
-    },
-];
-
-export function timeline(root, frame, finish) {
+export function timeline(root, frame, finish, rounds) {
+    const proof = [];
     const action = name => root.querySelector(`[data-action="${name}"]`);
     const positions = ['1st', '2nd', '3rd'];
 
@@ -74,7 +36,7 @@ export function timeline(root, frame, finish) {
             });
             clear.disabled = picks.length === 0;
             check.disabled = picks.length !== events.length;
-            count.textContent = ['Which came first?', 'Which came second?', 'Choose the last event.', 'Ready to check your order.'][picks.length];
+            count.textContent = ['Choose the first event.', 'Choose the second event.', 'Choose the last event.', 'Ready to check your order.'][picks.length];
         }
 
         choices.forEach((choice, i) => {
@@ -93,6 +55,7 @@ export function timeline(root, frame, finish) {
         update();
 
         check.onclick = () => {
+            proof.push(picks.map(event => events.indexOf(event)));
             const ordered = [...events].sort((a, b) => a.year - b.year);
             const match = ordered.every((event, i) => event === picks[i]);
             const score = correct + Number(match);
@@ -102,13 +65,15 @@ export function timeline(root, frame, finish) {
             root.querySelector('.actions').remove();
             root.querySelector('.feedback').innerHTML = `
                 <p><strong>${match ? 'Right on time! You earned 20 points.' : 'Here’s how it happened.'}</strong></p>
-                ${ordered.map(({ year, label }) => `<div class="timeline-line"><b>${year}</b> · ${label}</div>`).join('')}
+                ${ordered.map(({ year, label, source }) => `<div class="timeline-line"><b>${year}</b> · ${label}
+                    ${source ? `<a href="${source}" target="_blank" rel="noopener noreferrer">Source ${icon('external')}</a>` : ''}
+                </div>`).join('')}
                 <p>${fact}</p>
                 ${button('next', `${last ? 'See results' : 'Next round'} ${icon('arrow')}`)}
             `;
             const next = action('next');
             next.onclick = () => {
-                if (last) finish(score * 20, `You put ${score} of ${rounds.length} timelines in order.`);
+                if (last) finish(score * 20, `You put ${score} of ${rounds.length} timelines in order.`, '', proof);
                 else play(round + 1, score);
             };
             next.focus({ preventScroll: true });

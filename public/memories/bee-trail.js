@@ -1,12 +1,5 @@
 import { art, button, icon } from './week.js';
 
-// Squares are numbered from zero in reading order. Accept any legal route.
-const gardens = [
-    { size: 3, flowers: [2, 4], route: [0, 1, 2, 5, 4, 7, 8] },
-    { size: 4, flowers: [0, 3, 10], route: [12, 8, 4, 0, 1, 2, 3, 7, 6, 10, 11, 15] },
-    { size: 4, flowers: [0, 3, 5, 12, 15], route: [9, 5, 1, 0, 4, 8, 12, 13, 14, 15, 11, 7, 3, 2, 6] },
-];
-
 function direction(from, to, size) {
     if (to === from + size) return 'down';
     if (to === from - size) return 'up';
@@ -16,9 +9,10 @@ function direction(from, to, size) {
     return '';
 }
 
-export function beeTrail(root, frame, finish) {
+export function beeTrail(root, frame, finish, gardens) {
+    const proof = [];
     function round(index, solved) {
-        const { size, flowers, route } = gardens[index];
+        const { size, flowers, route, title } = gardens[index];
         const hive = route.at(-1);
         const path = [route[0]];
         const last = index === gardens.length - 1;
@@ -26,8 +20,8 @@ export function beeTrail(root, frame, finish) {
         frame(`
             <section class="bee-trail">
                 <div class="step">Round ${index + 1} of ${gardens.length}</div>
-                <h1 class="question">Visit every flower, then the hive</h1>
-                <p>Tap an arrow to move one square. You can only visit each square once.</p>
+                <h1 class="question">${title}</h1>
+                <p>Tap the arrows to visit every flower, then the hive. Use each square only once.</p>
                 <div class="count" role="status" aria-atomic="true"></div>
                 <div class="bee-grid" role="group" style="--size:${size}" aria-label="${size} by ${size} garden. Bee starts at ${location(path[0])}. Flowers at ${flowers.map(location).join(' and ')}. Hive at ${location(hive)}.">
                     ${Array.from({ length: size * size }, (_, i) => `<button data-cell="${i}"></button>`).join('')}
@@ -90,7 +84,8 @@ export function beeTrail(root, frame, finish) {
                 const next = action('next');
                 next.onclick = () => {
                     const count = solved + (revealed ? 0 : 1);
-                    if (last) finish(count * 20, `You solved ${count} of ${gardens.length} gardens without a reveal.`);
+                    proof.push(revealed ? null : path);
+                    if (last) finish(count * 20, `You solved ${count} of ${gardens.length} gardens without a reveal.`, '', proof);
                     else round(index + 1, count);
                 };
                 next.focus({ preventScroll: true });
