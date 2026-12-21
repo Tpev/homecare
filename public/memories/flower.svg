@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#723dc4">
+    <g transform="rotate(-12 32 32)">
+        <ellipse id="petal" cx="32" cy="17" rx="13.5" ry="15.8"/>
+        <use href="#petal" transform="rotate(72 32 32)"/>
+        <use href="#petal" transform="rotate(144 32 32)"/>
+        <use href="#petal" transform="rotate(216 32 32)"/>
+        <use href="#petal" transform="rotate(288 32 32)"/>
+        <circle cx="32" cy="32" r="10.5" fill="#fff2cf"/>
+        <circle cx="32" cy="32" r="7" fill="#ffb739"/>
+    </g>
+</svg>
