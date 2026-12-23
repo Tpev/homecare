@@ -39,6 +39,8 @@ Registration is private by default. A player can choose a nickname and avatar, o
 
 ## Admin reporting
 
+Open [All users](https://carelolo.com/admin/play-for-memories?period=all&view=users) for a searchable directory of Play for Memories accounts and guest browsers. Select a period to see users who visited or registered within those dates. Search by nickname or user ID and filter by account type and game activity. Each row shows the last visit, distinct challenges started and completed, points with streak bonuses and leaderboard visibility. Private profiles appear here only for administrators. Sign-in emails stay out of both report views.
+
 [Activity report](http://127.0.0.1:8040/admin/play-for-memories) requires a LoLo administrator. Choose today, seven days, thirty days or all time. Results are grouped by game and date. A visitor is a guest browser or account opening the game. A player starts at least one puzzle. The completion rate divides completed player-days by started player-days. Replays are separate attempts. Scores and perfect games use the best result per day before the streak bonus. Account deletion and expired guest cleanup remove related records from the totals. Counts can include automated visits.
 
 Invitations include Facebook, email, copy link, system sharing and Instagram. Instagram uses an on-device Story image with a link sticker added by the player. Results are optional and off by default. Channel counts cover at most one action per player per channel per day. Arrivals record the first supported tagged source that day. These measure interactions and visits. Donation clicks do not confirm payment, and share actions do not confirm delivery.

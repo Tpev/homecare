@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
-    <title>Play for Memories · Activity report · LoLo Care</title>
+    <title>Play for Memories · {{ $view === 'users' ? 'Users' : 'Activity report' }} · LoLo Care</title>
     <link rel="icon" href="/memories/flower.svg">
     <link rel="stylesheet" href="/memories/style.css">
-    <link rel="stylesheet" href="/memories/report.css">
+    <link rel="stylesheet" href="/memories/report.css?v=2">
 </head>
 <body>
     @php
@@ -34,11 +34,18 @@
             </div>
             <div class="periods" role="group" aria-label="Reporting period">
                 @foreach ($periods as $key => $label)
-                    <a href="{{ route('admin.play-for-memories', ['period' => $key]) }}"
+                    <a href="{{ route('admin.play-for-memories', ['period' => $key] + ($view === 'users' ? ['view' => 'users'] + $filters : [])) }}"
                         @if ($period === (string) $key) aria-current="page" @endif>{{ $label }}</a>
                 @endforeach
             </div>
         </div>
+        <nav class="report-tabs" aria-label="Report sections">
+            <a href="{{ route('admin.play-for-memories', ['period' => $period]) }}" @if ($view === 'overview') aria-current="page" @endif>Overview</a>
+            <a href="{{ route('admin.play-for-memories', ['period' => $period, 'view' => 'users']) }}" @if ($view === 'users') aria-current="page" @endif>All users</a>
+        </nav>
+        @if ($view === 'users')
+            @include('memories.report-users')
+        @else
         <dl class="highlights">
             <div><dt>Visitors</dt><dd>{{ $count($totals->visitors) }}</dd></div>
             <div><dt>Players</dt><dd>{{ $count($totals->players) }}</dd></div>
@@ -130,6 +137,7 @@
                 @endif
             </section>
         @endforeach
+        @endif
     </main>
 </body>
 </html>
