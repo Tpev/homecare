@@ -20,9 +20,9 @@ class LeadSmsService
 {
     public function __construct(private CrmSmsHistory $history) {}
 
-    public function send(Lead|User $recipient, User $actor, string $body, string $requestKey, array $uploads = []): SmsMessage
+    public function send(Lead|User $recipient, User $actor, string $body, string $requestKey, array $uploads = [], ?string $expectedPhone = null): SmsMessage
     {
-        return $this->sendToRecipient($recipient, $actor, $body, $requestKey, uploads: $uploads);
+        return $this->sendToRecipient($recipient, $actor, $body, $requestKey, uploads: $uploads, expectedPhone: $expectedPhone);
     }
 
     public function sendFromInbox(User $actor, string $to, string $from, string $body, string $requestKey, array $uploads = []): SmsMessage
@@ -149,7 +149,7 @@ class LeadSmsService
         return $message;
     }
 
-    private function sendToRecipient(Lead|User $recipient, User $actor, string $body, string $requestKey, bool $rosterAuthorized = false, array $uploads = []): SmsMessage
+    private function sendToRecipient(Lead|User $recipient, User $actor, string $body, string $requestKey, bool $rosterAuthorized = false, array $uploads = [], ?string $expectedPhone = null): SmsMessage
     {
         $actor = $actor->fresh();
         if ($recipient instanceof User) {
@@ -164,6 +164,10 @@ class LeadSmsService
         $body = trim($body);
         $to = TwilioSmsClient::normalizePhone($recipient->phone);
         $from = TwilioSmsClient::normalizePhone((string) config('services.twilio.sms_from'));
+
+        if ($expectedPhone !== null && $to !== $expectedPhone) {
+            throw ValidationException::withMessages(['send' => 'The recipient phone changed since the message was approved.']);
+        }
 
         if ($recipient instanceof Lead && $recipient->do_not_contact_at) {
             throw ValidationException::withMessages(['send' => 'This lead is marked do not contact.']);
