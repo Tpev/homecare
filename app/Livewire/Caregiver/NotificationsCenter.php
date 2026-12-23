@@ -217,7 +217,9 @@ class NotificationsCenter extends Component
                     'event_label' => MarketplaceNotificationPresentation::label($eventKey),
                     'title' => (string) data_get($notification->data, 'title', 'LoLo Care update'),
                     'body' => (string) data_get($notification->data, 'body', ''),
-                    'details' => collect((array) data_get($notification->data, 'payload.email_details', []))->take(3)->values()->all(),
+                    'details' => MarketplaceNotificationPresentation::caregiverDetails(
+                        collect((array) data_get($notification->data, 'payload.email_details', []))
+                    )->take(3)->values()->all(),
                     'url' => (string) data_get($notification->data, 'url', ''),
                     'read_at' => $notification->read_at,
                     'created_at' => $notification->created_at,

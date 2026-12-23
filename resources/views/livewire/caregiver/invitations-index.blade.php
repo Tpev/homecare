@@ -56,8 +56,8 @@
                         <x-badge :text="strtoupper($invitation->status)" color="blue" />
                     </div>
 
-                    @if ($invitation->careRequest?->isCareAssistance())
-                        <p class="mt-3 text-sm font-semibold">Caregiver pay: $20.00/hour before Stripe processing fees.</p>
+                    @if ($payLabels[$invitation->id])
+                        <p class="mt-3 text-sm font-semibold">Your gross pay is {{ $payLabels[$invitation->id] }}.</p>
                     @endif
                     @if ($invitation->message)
                         <div class="mt-3 rounded-lg border border-[#E4DDD3] bg-[#F7F2EA] px-3 py-2 text-sm text-[#4B5B6B]">

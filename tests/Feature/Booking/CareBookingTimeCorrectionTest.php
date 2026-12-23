@@ -22,6 +22,7 @@ use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Payments\BookingPaymentService;
 use App\Services\Payments\StripeClient;
 use App\Support\FamilyActionInboxBuilder;
+use App\Support\MarketplaceEvent;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -177,6 +178,11 @@ class CareBookingTimeCorrectionTest extends TestCase
         $first = $this->submit($booking, $caregiver);
 
         $service->requestChanges($first, $family, 'Please use the actual 9:15 arrival time.');
+        $notice = $caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::TIME_CORRECTION_CHANGES_REQUESTED)
+            ->where('channel', 'email')->sole();
+        $details = collect($notice->payload['email_details'])->pluck('value', 'label');
+        $this->assertSame('$27.00/hour', $details['Caregiver gross rate']);
+        $this->assertFalse($details->has('Estimated charge'));
         $revisedInput = $this->input($booking);
         $revisedInput['started_at'] = $booking->scheduled_start_at->copy()->addMinutes(15)->format('Y-m-d\TH:i');
         $revisedInput['explanation'] = 'I checked my notes and arrived at 9:15 AM.';

@@ -22,7 +22,7 @@ class ContinuousCoveragePricingService
      * Build a read-only estimate through the existing canonical booking quote.
      * No booking, payment record, or external payment request is created.
      *
-     * @return array{worked_minutes:int,hourly_rate:float,subtotal_cents:int,platform_fee_percent:float,platform_fee_cents:int,total_charge_cents:int,caregiver_amount_cents:int}
+     * @return array{worked_minutes:int,hourly_rate:float,subtotal_cents:int,platform_fee_percent:float,platform_fee_cents:int,total_charge_cents:int,caregiver_amount_cents:int,caregiver_gross_rate_cents:int,caregiver_gross_amount_cents:int,caregiver_fee_policy:string}
      */
     public function quoteForPlan(
         ContinuousCoveragePlan $plan,
@@ -60,7 +60,7 @@ class ContinuousCoveragePricingService
     }
 
     /**
-     * @return array{worked_minutes:int,hourly_rate:float,subtotal_cents:int,platform_fee_percent:float,platform_fee_cents:int,total_charge_cents:int,caregiver_amount_cents:int}
+     * @return array{worked_minutes:int,hourly_rate:float,subtotal_cents:int,platform_fee_percent:float,platform_fee_cents:int,total_charge_cents:int,caregiver_amount_cents:int,caregiver_gross_rate_cents?:int,caregiver_gross_amount_cents?:int,caregiver_fee_policy?:string}
      */
     public function quoteForShift(ContinuousCoverageShift $shift, ?User $caregiver = null): array
     {
@@ -94,8 +94,13 @@ class ContinuousCoveragePricingService
     ): string {
         $quote = $shift ? $this->quoteForShift($shift, $caregiver) : $this->quoteForPlan($plan, $caregiver, $workedMinutes);
 
+        return $this->caregiverEarningsLabelFromQuote($quote);
+    }
+
+    public function caregiverEarningsLabelFromQuote(array $quote): string
+    {
         return '$'.number_format($quote['caregiver_gross_amount_cents'] / 100, 2)
-            .' gross for '.$this->duration($workedMinutes)
+            .' gross for '.$this->duration($quote['worked_minutes'])
             .($quote['caregiver_fee_policy'] === \App\Models\CarePricingAgreement::PLATFORM_PAYS_PROCESSING
                 ? '; LoLo covers payment processing costs'
                 : ' before Stripe processing fees');

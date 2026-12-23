@@ -18,6 +18,24 @@ class CaregiverNotificationCenterTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_saved_caregiver_alerts_hide_old_client_rates_and_keep_pay_visible_in_the_preview(): void
+    {
+        $caregiver = User::factory()->create(['role' => 'caregiver']);
+        $notice = $this->createNotification($caregiver, MarketplaceEvent::CAREGIVER_HIRED, 'Recurring care confirmed');
+        $notice->update(['data' => array_merge($notice->data, ['payload' => ['email_details' => [
+            ['label' => 'Hourly rate', 'value' => '$30.00/hour'],
+            ['label' => 'Family budget', 'value' => '$35.00/hour'],
+            ['label' => 'Family', 'value' => 'Family member'],
+            ['label' => 'Area', 'value' => 'Raleigh'],
+            ['label' => 'Schedule', 'value' => 'Wednesday'],
+            ['label' => 'Caregiver gross rate', 'value' => '$24.00/hour'],
+        ]]])]);
+
+        Livewire::actingAs($caregiver)->test(NotificationsCenter::class)
+            ->assertSee('Caregiver gross rate')->assertSee('$24.00/hour')
+            ->assertDontSee('$30.00/hour')->assertDontSee('$35.00/hour');
+    }
+
     public function test_caregiver_can_view_notification_center(): void
     {
         $caregiver = User::factory()->create([

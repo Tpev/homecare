@@ -2,6 +2,7 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\CarePricingAgreement;
 use App\Models\CareRequest;
 use App\Models\CareRequestApplication;
 use App\Models\CareRequestInvitation;
@@ -10,6 +11,7 @@ use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Notifications\MarketplaceNotificationService;
 use App\Support\FunnelTracker;
 use App\Support\MarketplaceEvent;
+use App\Support\MarketplacePricing;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
@@ -43,6 +45,7 @@ class CareRequestInvitationService
 
     public function __construct(
         private readonly MarketplaceNotificationService $notifications,
+        private readonly MarketplacePricing $pricing,
     ) {}
 
     public function send(
@@ -248,7 +251,7 @@ class CareRequestInvitationService
             return $result;
         }
 
-        $invitation = $result->invitation->loadMissing('caregiver');
+        $invitation = $result->invitation->loadMissing(['caregiver', 'careRequest']);
         $cycle = $result->state.'-'.$invitation->updated_at?->format('YmdHisv');
         $dedupeBase = 'care-request-invite-'.$invitation->id.'-'.$cycle;
 
@@ -257,8 +260,8 @@ class CareRequestInvitationService
                 recipients: $invitation->caregiver,
                 eventKey: MarketplaceEvent::INVITATION_RECEIVED,
                 title: ($staffActor ? 'The LoLo Care team' : $family->name).' invited you to a care request',
-                body: $careRequest->isCareAssistance()
-                    ? 'Care Assistance: $20.00/hour before Stripe processing fees. Review the schedule and requested care before you respond.'
+                body: $invitation->careRequest?->isCareAssistance()
+                    ? 'Care Assistance pays '.$this->caregiverPayLabel($invitation).'. Review the schedule and requested care before you respond.'
                     : 'Review the schedule, approximate location, requested care, and rate before you respond.',
                 url: route('caregiver.invitations.index'),
                 payload: ['care_request_id' => $careRequest->id],
@@ -289,5 +292,20 @@ class CareRequestInvitationService
         ]);
 
         return $result;
+    }
+
+    public function caregiverPayLabel(CareRequestInvitation $invitation): ?string
+    {
+        $request = $invitation->careRequest;
+        if (! $request || ! in_array($invitation->status, [CareRequestInvitation::STATUS_PENDING, CareRequestInvitation::STATUS_ACCEPTED], true)) {
+            return null;
+        }
+
+        $quote = $this->pricing->caregiverQuoteForRequest($request, (int) $invitation->caregiver_user_id);
+        $rate = '$'.number_format($quote['caregiver_gross_rate_cents'] / 100, 2).'/hour';
+
+        return $quote['caregiver_fee_policy'] === CarePricingAgreement::PLATFORM_PAYS_PROCESSING
+            ? $rate.'. LoLo covers payment processing costs'
+            : $rate.' before Stripe processing fees';
     }
 }

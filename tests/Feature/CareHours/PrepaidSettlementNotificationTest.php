@@ -48,6 +48,10 @@ class PrepaidSettlementNotificationTest extends TestCase
         $this->assertStringContainsString('No additional visit payment was needed.', data_get($notice->payload, 'email.body'));
         $this->assertSame(2, $this->deliveries($caregiver, MarketplaceEvent::PAYOUT_TRANSFERRED)->count());
         $earnings = $this->deliveries($caregiver, MarketplaceEvent::PAYOUT_TRANSFERRED)->where('channel', 'email')->sole();
+        $details = collect($earnings->payload['email_details'])->pluck('value', 'label');
+        $this->assertSame('$27.00/hour', $details['Caregiver gross rate']);
+        $this->assertSame('$54.00', $details['Payout amount']);
+        $this->assertArrayNotHasKey('Caregiver gross rate', collect($notice->payload['email_details'])->pluck('value', 'label')->all());
         $this->assertStringContainsString('$54.00 USD', data_get($earnings->payload, 'email.body'));
         $this->assertStringContainsString('Bank arrival follows your Stripe payout schedule.', data_get($earnings->payload, 'email.body'));
         $this->assertDatabaseCount('care_booking_payments', 0);

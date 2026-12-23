@@ -98,7 +98,13 @@ class ContinuousCoverageNotificationService
             $this->caregiverCoverageUrl('offers', 'lane-offer-'.$template->id),
             $template,
             'coverage-lane-offered:'.$template->id.':'.$template->updated_at?->timestamp,
-            array_merge($this->planDetails($template->plan, approximate: true), $this->templateDetails($template)),
+            array_merge(
+                $this->planDetails($template->plan, approximate: true),
+                $this->templateDetails($template),
+                $this->caregiverPayDetails($this->pricing->quoteForPlan(
+                    $template->plan, $template->rosterMember->caregiver, $template->duration_minutes,
+                )),
+            ),
         );
     }
 
@@ -162,7 +168,7 @@ class ContinuousCoverageNotificationService
             $this->caregiverCoverageUrl('schedule'),
             $request,
             'coverage-lane-request-approved:'.$request->id.':'.$request->responded_at?->timestamp,
-            array_merge($this->planDetails($request->plan, approximate: true), $this->laneRequestDetails($request)),
+            $this->caregiverLaneRequestDetails($request),
         );
     }
 
@@ -177,7 +183,7 @@ class ContinuousCoverageNotificationService
             $this->caregiverCoverageUrl('offers'),
             $request,
             'coverage-lane-request-declined:'.$request->id.':'.$request->responded_at?->timestamp,
-            array_merge($this->planDetails($request->plan, approximate: true), $this->laneRequestDetails($request)),
+            $this->caregiverLaneRequestDetails($request),
         );
     }
 
@@ -192,7 +198,7 @@ class ContinuousCoverageNotificationService
             $this->caregiverCoverageUrl('offers'),
             $request,
             'coverage-lane-request-not-selected:'.$request->id.':'.$request->responded_at?->timestamp,
-            array_merge($this->planDetails($request->plan, approximate: true), $this->laneRequestDetails($request)),
+            $this->caregiverLaneRequestDetails($request),
         );
     }
 
@@ -207,7 +213,7 @@ class ContinuousCoverageNotificationService
             $this->caregiverCoverageUrl('offers'),
             $request,
             'coverage-lane-request-unavailable:'.$request->id.':'.$request->responded_at?->timestamp,
-            array_merge($this->planDetails($request->plan, approximate: true), $this->laneRequestDetails($request)),
+            $this->caregiverLaneRequestDetails($request),
         );
     }
 
@@ -564,14 +570,9 @@ class ContinuousCoverageNotificationService
             ['label' => 'Coverage begins', 'value' => $member->plan->starts_on->format('F j, Y').' · '.$member->plan->timezone],
             ['label' => 'Coverage schedule', 'value' => $coverage],
             $activities !== '' ? ['label' => 'Care activities', 'value' => $activities] : null,
-            [
-                'label' => 'Estimated caregiver earnings',
-                'value' => $this->pricing->caregiverEarningsLabel(
-                    $member->plan,
-                    $member->caregiver,
-                    $member->plan->shift_length_minutes,
-                ),
-            ],
+            ...$this->caregiverPayDetails($this->pricing->quoteForPlan(
+                $member->plan, $member->caregiver, $member->plan->shift_length_minutes,
+            )),
             ['label' => 'Your choice', 'value' => 'Join the care team or decline. No shift is assigned by this invitation.'],
         ]));
     }
@@ -581,7 +582,7 @@ class ContinuousCoverageNotificationService
     {
         $days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-        $details = [
+        return [
             ['label' => 'Recurring day', 'value' => $days[$template->day_of_week] ?? 'Weekly'],
             ['label' => 'Recurring time', 'value' => substr($template->starts_at, 0, 5).' – '.substr($template->ends_at, 0, 5).' '.$template->plan->timezone],
             ['label' => 'Expected duration', 'value' => $this->duration($template->duration_minutes)],
@@ -589,19 +590,6 @@ class ContinuousCoverageNotificationService
                 ? ['label' => 'Respond by', 'value' => $template->offer_expires_at->copy()->setTimezone($template->plan->timezone)->format('F j, Y · g:i A T')]
                 : ['label' => 'Respond by', 'value' => 'No deadline recorded'],
         ];
-
-        if ($template->rosterMember?->caregiver) {
-            $details[] = [
-                'label' => 'Estimated caregiver earnings',
-                'value' => $this->pricing->caregiverEarningsLabel(
-                    $template->plan,
-                    $template->rosterMember->caregiver,
-                    $template->duration_minutes,
-                ),
-            ];
-        }
-
-        return $details;
     }
 
     /** @return list<array{label:string,value:string}> */
@@ -610,14 +598,32 @@ class ContinuousCoverageNotificationService
         return [
             ['label' => 'Recurring lane', 'value' => $this->laneLabel($request->template)],
             ['label' => 'Expected duration', 'value' => $this->duration($request->template->duration_minutes)],
-            [
-                'label' => 'Estimated caregiver earnings',
-                'value' => $this->pricing->caregiverEarningsLabel(
-                    $request->plan,
-                    $request->caregiver,
-                    $request->template->duration_minutes,
-                ),
-            ],
+        ];
+    }
+
+    /** @return list<array{label:string,value:string}> */
+    private function caregiverLaneRequestDetails(ContinuousCoverageLaneRequest $request): array
+    {
+        return array_merge(
+            $this->planDetails($request->plan, approximate: true),
+            $this->laneRequestDetails($request),
+            $this->caregiverPayDetails($this->pricing->quoteForPlan(
+                $request->plan, $request->caregiver, $request->template->duration_minutes,
+            )),
+        );
+    }
+
+    /** @return list<array{label:string,value:string}> */
+    private function caregiverPayDetails(array $quote): array
+    {
+        // A legacy quote can have a family hourly rate but no caregiver gross amounts.
+        if (! isset($quote['caregiver_gross_rate_cents'], $quote['caregiver_gross_amount_cents'])) {
+            return [];
+        }
+
+        return [
+            ['label' => 'Caregiver gross rate', 'value' => '$'.number_format($quote['caregiver_gross_rate_cents'] / 100, 2).'/hour'],
+            ['label' => 'Estimated caregiver earnings', 'value' => $this->pricing->caregiverEarningsLabelFromQuote($quote)],
         ];
     }
 
@@ -651,15 +657,7 @@ class ContinuousCoverageNotificationService
         }
         $caregiver ??= $shift->assignedCaregiver;
         if ($includeEarnings && $caregiver) {
-            $details[] = [
-                'label' => 'Estimated caregiver earnings',
-                'value' => $this->pricing->caregiverEarningsLabel(
-                    $shift->plan,
-                    $caregiver,
-                    $shift->scheduled_minutes,
-                    $shift,
-                ),
-            ];
+            $details = array_merge($details, $this->caregiverPayDetails($this->pricing->quoteForShift($shift, $caregiver)));
         }
         $address = (array) $shift->plan->address_snapshot;
         $location = $exactLocation

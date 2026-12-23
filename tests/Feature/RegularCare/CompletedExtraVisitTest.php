@@ -73,6 +73,12 @@ class CompletedExtraVisitTest extends TestCase
         $this->assertSame(CompletedExtraVisitRequest::STATUS_APPLIED, $applied->status);
         $this->assertSame($familyCents, (int) $applied->booking->payment->amount_captured_cents);
         $this->assertSame($caregiverCents, (int) $applied->booking->payment->caregiver_amount_cents);
+        $notice = $caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::COMPLETED_EXTRA_VISIT_APPLIED)
+            ->where('channel', 'email')->sole();
+        $details = collect($notice->payload['email_details'])->pluck('value', 'label');
+        $this->assertSame('$15.00/hour', $details['Caregiver gross rate']);
+        $this->assertNotContains('$15.75/hour', $details);
+        $this->assertFalse($details->has('Estimated family charge'));
     }
 
     public function test_established_caregiver_can_submit_without_creating_a_booking_or_payment(): void
@@ -138,6 +144,9 @@ class CompletedExtraVisitTest extends TestCase
             $family,
             'Please correct the reported end time.'
         );
+        $notice = $caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::COMPLETED_EXTRA_VISIT_CHANGES_REQUESTED)
+            ->where('channel', 'email')->sole();
+        $this->assertSame('$27.00/hour', collect($notice->payload['email_details'])->pluck('value', 'label')['Caregiver gross rate']);
         $this->assertTrue(app(FamilyActionInboxBuilder::class)
             ->buildForAccount(app(FamilyAccountContext::class)->account($family))
             ->isEmpty());

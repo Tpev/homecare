@@ -534,6 +534,8 @@ class ContinuousCoverageFlowTest extends TestCase
         $this->assertTrue($assigned->every(fn ($shift) => (int) $shift->assigned_caregiver_user_id === (int) $caregiver->id));
         $this->assertTrue($assigned->every(fn ($shift) => $shift->status === ContinuousCoverageShift::STATUS_CONFIRMED));
         $this->assertDatabaseCount('care_bookings', 0);
+        $this->assertCoveragePay($caregiver, 'continuous_coverage_lane_offered', '$27.00/hour', '$324.00');
+        $this->assertNoCoveragePay($family, 'continuous_coverage_lane_accepted');
     }
 
     public function test_an_active_recurring_lane_cannot_be_overwritten_by_another_offer(): void
@@ -635,12 +637,18 @@ class ContinuousCoverageFlowTest extends TestCase
         $roster = app(ContinuousCoverageRosterService::class);
         $member = $roster->familyApprove($shift->plan, $family, $backup, ContinuousCoverageRosterMember::ROLE_BACKUP, true);
         $roster->caregiverAccept($member, $backup);
-        app(ContinuousCoverageReplacementService::class)->release($shift, $primary, 'Schedule conflict');
+        $replacements = app(ContinuousCoverageReplacementService::class);
+        $case = $replacements->release($shift, $primary, 'Schedule conflict');
+        $this->assertCoveragePay($backup, 'continuous_coverage_replacement_offered', '$27.00/hour', '$324.00');
         $pay = app(\App\Services\CustomerCare\CaregiverPayService::class);
         $pay->save(User::factory()->create(['role' => 'customer_success']), $shift->fresh(), '20', $pay->version($shift));
         $pricing = app(ContinuousCoveragePricingService::class);
         $this->assertSame(2700, $pricing->quoteForShift($shift->fresh(), $backup)['caregiver_gross_rate_cents']);
         $this->assertSame(2000, $pricing->quoteForShift($shift->fresh(), $this->caregiver())['caregiver_gross_rate_cents']);
+        $replacements->respond($case->offers()->firstOrFail(), $backup, true);
+        $replacements->familyConfirm($case->fresh(), $family);
+        $this->assertCoveragePay($backup, 'continuous_coverage_replacement_confirmed', '$27.00/hour', '$324.00');
+        $this->assertNoCoveragePay($family, 'continuous_coverage_replacement_confirmed');
     }
 
     public function test_declining_an_automatic_backup_offer_never_confirms_or_creates_a_booking(): void
@@ -950,12 +958,9 @@ class ContinuousCoverageFlowTest extends TestCase
             ->assertSee($expected)
             ->assertDontSee('$30.00/hour');
 
-        $payload = json_encode($caregiver->notificationDeliveries()
-            ->where('event_key', 'continuous_coverage_team_invitation')
-            ->pluck('payload')
-            ->all());
-        $this->assertStringContainsString('Estimated caregiver earnings', $payload);
-        $this->assertStringContainsString(number_format($quote['caregiver_amount_cents'] / 100, 2), $payload);
+        $this->assertCoveragePay($caregiver, 'continuous_coverage_team_invitation',
+            '$'.number_format($quote['caregiver_gross_rate_cents'] / 100, 2).'/hour',
+            '$'.number_format($quote['caregiver_gross_amount_cents'] / 100, 2));
         $this->assertSame(ContinuousCoverageRosterMember::STATUS_FAMILY_APPROVED, $member->status);
     }
 
@@ -1793,7 +1798,7 @@ class ContinuousCoverageFlowTest extends TestCase
         $this->assertGreaterThan(0, $lane->shifts()->where('status', ContinuousCoverageShift::STATUS_CONFIRMED)->count());
         $this->assertSame(0, $lane->shifts()->whereNotNull('care_booking_id')->count());
         $this->assertDatabaseCount('care_bookings', 0);
-        $this->assertGreaterThan(0, $caregiver->notificationDeliveries()->where('event_key', 'continuous_coverage_lane_request_approved')->count());
+        $this->assertCoveragePay($caregiver, 'continuous_coverage_lane_request_approved', '$27.00/hour', '$324.00');
     }
 
     public function test_confirmed_future_coverage_is_visible_in_my_visits_before_booking_preparation(): void
@@ -1907,6 +1912,7 @@ class ContinuousCoverageFlowTest extends TestCase
 
         $service->withdraw($requests->firstWhere('shift_template_id', $withdrawnLane->id), $caregiver);
         $service->decline($requests->firstWhere('shift_template_id', $declinedLane->id), $family);
+        $this->assertNoCoveragePay($family, 'continuous_coverage_lane_request_withdrawn');
 
         $this->assertSame(ContinuousCoverageLaneRequest::STATUS_WITHDRAWN, $requests->firstWhere('shift_template_id', $withdrawnLane->id)->fresh()->status);
         $this->assertSame(ContinuousCoverageLaneRequest::STATUS_DECLINED, $requests->firstWhere('shift_template_id', $declinedLane->id)->fresh()->status);
@@ -2278,8 +2284,44 @@ class ContinuousCoverageFlowTest extends TestCase
         $booking = app(ContinuousCoverageBookingAdapter::class)->linkConfirmedShift($shift->fresh());
         $this->assertSame(3500, $booking->caregiver_gross_rate_cents);
         $this->assertSame(3000, $booking->family_care_rate_cents);
+        $this->assertCoveragePay($caregiver, 'continuous_coverage_shift_confirmed', '$35.00/hour', '$420.00');
+        $this->assertNoCoveragePay($family, 'continuous_coverage_shift_confirmed');
+        $pay->save($actor, $booking, '36.25', $pay->version($booking));
+        app(ContinuousCoverageNotificationService::class)->shiftReminder($shift->fresh());
+        $this->assertCoveragePay($caregiver, 'continuous_coverage_shift_reminder', '$36.25/hour', '$435.00');
+        $booking->payment()->create([
+            'family_user_id' => $family->id, 'caregiver_user_id' => $caregiver->id,
+            'status' => 'transferred', 'currency' => 'usd', 'caregiver_amount_cents' => 42200,
+        ]);
+        app(ContinuousCoverageNotificationService::class)->earningsFinalized($shift->fresh());
+        $details = $this->coverageEmailDetails($caregiver, 'continuous_coverage_earnings_finalized');
+        $this->assertSame('$36.25/hour', $details['Caregiver gross rate']);
+        $this->assertSame('$422.00', $details['Finalized earnings']);
+        $this->assertArrayNotHasKey('Estimated caregiver earnings', $details);
         $this->assertSame(1, $shift->plan->shifts()->whereNotNull('caregiver_pay_override_cents')->count());
         $this->actingAs($actor)->get(route('customer-care.customer', $family))->assertOk()->assertSee('Upcoming shifts');
+    }
+
+    private function coverageEmailDetails(User $recipient, string $event): array
+    {
+        $email = $recipient->notificationDeliveries()->where('event_key', $event)->where('channel', 'email')->sole();
+
+        return array_column($email->payload['email_details'], 'value', 'label');
+    }
+
+    private function assertCoveragePay(User $caregiver, string $event, string $rate, string $gross): void
+    {
+        $details = $this->coverageEmailDetails($caregiver, $event);
+        $this->assertSame($rate, $details['Caregiver gross rate'] ?? null, $event);
+        $this->assertStringStartsWith($gross.' gross for ', $details['Estimated caregiver earnings'], $event);
+        $this->assertNotContains('$30.00/hour', $details);
+    }
+
+    private function assertNoCoveragePay(User $family, string $event): void
+    {
+        $details = $this->coverageEmailDetails($family, $event);
+        $this->assertArrayNotHasKey('Caregiver gross rate', $details);
+        $this->assertArrayNotHasKey('Estimated caregiver earnings', $details);
     }
 
     private function planData(array $overrides = []): array

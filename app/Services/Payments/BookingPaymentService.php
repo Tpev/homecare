@@ -2360,7 +2360,7 @@ class BookingPaymentService
                 recipients: $booking->caregiver,
                 eventKey: MarketplaceEvent::PAYOUT_TRANSFERRED,
                 title: 'Earnings available in Stripe',
-                body: 'Your gross earnings, less Stripe processing fees, were transferred to your Stripe balance. Stripe controls bank payout timing.',
+                body: 'Your net earnings were transferred to your Stripe balance. Stripe controls bank payout timing.',
                 url: route('caregiver.earnings.index'),
                 payload: [
                     'care_booking_id' => $booking->id,

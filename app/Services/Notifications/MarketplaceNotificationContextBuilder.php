@@ -12,6 +12,7 @@ use App\Models\CareRequestApplication;
 use App\Models\CareRequestConversation;
 use App\Models\CareRequestInvitation;
 use App\Models\CompletedExtraVisitRequest;
+use App\Models\ContinuousCoverageShift;
 use App\Models\SupportTicket;
 use App\Models\User;
 use App\Support\MarketplaceEvent;
@@ -25,6 +26,8 @@ use Illuminate\Support\Str;
 
 class MarketplaceNotificationContextBuilder
 {
+    public function __construct(private readonly MarketplacePricing $pricing) {}
+
     /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
@@ -48,7 +51,17 @@ class MarketplaceNotificationContextBuilder
         $details = $explicitDetails
             ->concat($derivedDetails)
             ->filter(fn (array $detail): bool => trim((string) ($detail['label'] ?? '')) !== ''
-                && trim((string) ($detail['value'] ?? '')) !== '')
+                && trim((string) ($detail['value'] ?? '')) !== '');
+
+        if ($recipient->role === 'caregiver' && $eventKey !== MarketplaceEvent::CAREGIVER_RECRUITMENT) {
+            $rate = $this->caregiverRateCents($recipient, $subject, $eventKey, $payload);
+            if ($rate !== null) {
+                $details->prepend($this->detail('Caregiver gross rate', $this->moneyFromCents($rate).'/hour'));
+            }
+            $details = MarketplaceNotificationPresentation::caregiverDetails($details);
+        }
+
+        $details = $details
             ->unique(fn (array $detail): string => Str::lower(trim((string) $detail['label'])))
             ->take(10)
             ->values()
@@ -65,6 +78,59 @@ class MarketplaceNotificationContextBuilder
         ]);
     }
 
+    /** A dated visit keeps its own pay, even if its recurring plan or the original offer changes. */
+    private function caregiverRateCents(User $recipient, ?Model $subject, string $eventKey, array $payload): ?int
+    {
+        if ($eventKey === MarketplaceEvent::CAREGIVER_PAY_UPDATED && isset($payload['caregiver_gross_rate_cents'])) {
+            return (int) $payload['caregiver_gross_rate_cents'];
+        }
+
+        if ($subject instanceof CompletedExtraVisitRequest && ! $subject->care_booking_id) {
+            $preview = $subject->final_financial_preview ?: $subject->financial_preview;
+
+            return $preview['caregiver_gross_rate_cents'] ?? null;
+        }
+
+        $subject = match (true) {
+            $subject instanceof CareBookingChangeRequest,
+            $subject instanceof CareBookingTimeCorrection,
+            $subject instanceof CompletedExtraVisitRequest,
+            $subject instanceof ContinuousCoverageShift && $eventKey === MarketplaceEvent::CONTINUOUS_COVERAGE_EARNINGS_FINALIZED => $subject->booking,
+            $subject instanceof CarePlanScheduleChange => $subject->plan,
+            $subject instanceof CareRequestApplication && $eventKey === MarketplaceEvent::CAREGIVER_HIRED => $subject->booking ?? $subject->careRequest,
+            $subject instanceof CareRequestApplication, $subject instanceof CareRequestInvitation => $subject->careRequest,
+            default => $subject,
+        };
+
+        if ($subject instanceof CareBooking) {
+            if ($subject->exists && (! isset($subject->caregiver_user_id) || ! array_key_exists('caregiver_gross_rate_cents', $subject->getAttributes()))) {
+                $subject = $subject->fresh();
+            }
+            if (! $subject || (int) $subject->caregiver_user_id !== (int) $recipient->id) {
+                return null;
+            }
+
+            // Never substitute today's default or the client's price on a legacy visit.
+            return $subject->caregiver_gross_rate_cents ?? $subject->caregiver_pay_override_cents
+                ?? data_get($subject->agreement_snapshot, 'caregiver_compensation.gross_hourly_cents')
+                ?? $subject->payment?->caregiver_gross_rate_cents;
+        }
+        if ($subject instanceof CareRequest) {
+            return $this->pricing->caregiverQuoteForRequest($subject, (int) $recipient->id)['caregiver_gross_rate_cents'];
+        }
+        if ($subject instanceof CarePlan) {
+            if ($subject->exists && (! isset($subject->caregiver_user_id, $subject->family_account_id)
+                || ! array_key_exists('source_care_request_id', $subject->getAttributes()))) {
+                $subject = $subject->fresh();
+            }
+            if ($subject && (int) $subject->caregiver_user_id === (int) $recipient->id) {
+                return $this->pricing->quoteForPlan($subject, (int) $recipient->id, 60)['caregiver_gross_rate_cents'];
+            }
+        }
+
+        return null;
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      * @return Collection<int, array{label:string,value:string}>
@@ -74,7 +140,7 @@ class MarketplaceNotificationContextBuilder
         return match (true) {
             $subject instanceof CareRequestInvitation => $this->invitationDetails($recipient, $subject),
             $subject instanceof CareRequestApplication => $this->applicationDetails($recipient, $subject),
-            $subject instanceof CareRequest => $this->requestDetails($recipient, $subject, $eventKey),
+            $subject instanceof CareRequest => $this->requestDetails($recipient, $subject),
             $subject instanceof CareBooking => $this->bookingDetails($recipient, $subject, $eventKey, $payload),
             $subject instanceof CareBookingChangeRequest => $this->bookingChangeDetails($recipient, $subject),
             $subject instanceof CarePlanScheduleChange => $this->scheduleChangeDetails($recipient, $subject),
@@ -96,7 +162,7 @@ class MarketplaceNotificationContextBuilder
             return collect();
         }
 
-        $details = $this->requestDetails($recipient, $request, MarketplaceEvent::INVITATION_RECEIVED);
+        $details = $this->requestDetails($recipient, $request);
         if ((int) $recipient->id === (int) $invitation->caregiver_user_id) {
             $recipientName = $this->firstName((string) $request->recipient?->full_name);
             if ($recipientName !== '') {
@@ -125,27 +191,18 @@ class MarketplaceNotificationContextBuilder
             $details->push($this->detail('Caregiver', $application->caregiver->name));
         }
 
-        if ($recipient->role !== 'family' && $application->careRequest) {
-            $quote = app(MarketplacePricing::class)->caregiverQuoteForRequest($application->careRequest, (int) $application->caregiver_user_id);
-            $details->push($this->detail('Caregiver gross rate', $this->moneyFromDecimal($quote['caregiver_gross_rate_cents'] / 100).'/hour'));
-        }
-
         if ($application->careRequest) {
-            return $details->concat($this->requestDetails($recipient, $application->careRequest, MarketplaceEvent::NEW_APPLICANT));
+            return $details->concat($this->requestDetails($recipient, $application->careRequest));
         }
 
         return $details;
     }
 
     /** @return Collection<int, array{label:string,value:string}> */
-    private function requestDetails(User $recipient, CareRequest $request, string $eventKey): Collection
+    private function requestDetails(User $recipient, CareRequest $request): Collection
     {
         $request->loadMissing('tasks:id,name');
         $details = collect([$this->detail('Care request', '#'.$request->id.' · '.$request->title)]);
-        if ($recipient->role === 'caregiver') {
-            $quote = app(MarketplacePricing::class)->caregiverQuoteForRequest($request, (int) $recipient->id);
-            $details->push($this->detail('Caregiver gross rate', $this->moneyFromDecimal($quote['caregiver_gross_rate_cents'] / 100).'/hour'));
-        }
         $details->push($this->detail('Care type', $request->isRecurring() ? 'Recurring care' : 'One-time care'));
 
         $timezone = $this->requestTimezone($request);
@@ -177,7 +234,7 @@ class MarketplaceNotificationContextBuilder
             $details->push($this->detail('Care requested', $tasks));
         }
 
-        if ($request->budget_min !== null || $request->budget_max !== null) {
+        if ($recipient->role === 'family' && ($request->budget_min !== null || $request->budget_max !== null)) {
             $details->push($this->detail('Family budget', $this->budgetLabel($request).'/hour'));
         }
 
@@ -270,11 +327,8 @@ class MarketplaceNotificationContextBuilder
         if ($schedule !== '') {
             $details->push($this->detail('Schedule', $schedule));
         }
-        if ($plan->hourly_rate !== null) {
-            $rate = $recipient->role === 'caregiver'
-                ? app(MarketplacePricing::class)->quoteForPlan($plan, (int) $plan->caregiver_user_id, 60)['caregiver_gross_rate_cents'] / 100
-                : $plan->hourly_rate;
-            $details->push($this->detail($recipient->role === 'caregiver' ? 'Caregiver gross rate' : 'Hourly rate', $this->moneyFromDecimal($rate).'/hour'));
+        if ($recipient->role === 'family' && $plan->hourly_rate !== null) {
+            $details->push($this->detail('Hourly rate', $this->moneyFromDecimal($plan->hourly_rate).'/hour'));
         }
 
         return $details;
@@ -390,7 +444,8 @@ class MarketplaceNotificationContextBuilder
             MarketplaceEvent::PAYMENT_REFUNDED => $recipient->role === 'caregiver'
                 ? ['Payout adjustment', data_get($payload, 'caregiver_refund_cents')]
                 : ['Amount returned', data_get($payload, 'amount_refunded_cents', $payment?->amount_refunded_cents)],
-            MarketplaceEvent::PAYOUT_TRANSFERRED => ['Payout amount', data_get($payload, 'caregiver_amount_cents', $payment?->caregiver_amount_cents)],
+            MarketplaceEvent::PAYOUT_TRANSFERRED => ['Payout amount', $payload['caregiver_amount_cents']
+                ?? $payload['net_cents'] ?? $payload['paid_cents'] ?? $payment?->caregiver_amount_cents],
             MarketplaceEvent::PAYOUT_TRANSFER_FAILED => [
                 'Pending payout',
                 data_get($payload, 'caregiver_amount_cents', $payment?->caregiver_amount_cents),

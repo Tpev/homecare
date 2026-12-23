@@ -43,6 +43,12 @@ class MarketplaceNotificationService
             ? collect([$recipients])
             : collect($recipients);
 
+        // Some callers select only contact fields. Resolve roles before choosing recipients and pay details.
+        [$partial, $users] = $users->partition(fn ($user) => $user instanceof User && ! isset($user->role));
+        if ($partial->isNotEmpty()) {
+            $users = $users->concat(User::query()->whereKey($partial->pluck('id'))->get());
+        }
+
         $users = $this->expandFamilyRecipients($users, $subject);
 
         $users

@@ -414,6 +414,9 @@ class RegularCarePlanFlowTest extends TestCase
         $extraStart = now()->addDays(5)->setTime(14, 0);
 
         $change = app(CarePlanService::class)->requestExtraVisit($plan, $family, $extraStart, $extraStart->copy()->addHours(2), 'Afternoon appointment support.');
+        $email = $caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::REGULAR_CARE_EXTRA_VISIT_REQUESTED)
+            ->where('channel', 'email')->sole();
+        $this->assertSame('$27.00/hour', collect($email->payload['email_details'])->pluck('value', 'label')['Caregiver gross rate']);
         app(CarePlanService::class)->respondToScheduleChange($change, $caregiver, true);
 
         $this->assertDatabaseHas('care_plan_schedule_changes', ['id' => $change->id, 'status' => CarePlanScheduleChange::STATUS_ACCEPTED]);

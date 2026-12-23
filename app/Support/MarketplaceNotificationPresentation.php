@@ -2,11 +2,24 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Collection;
+
 final class MarketplaceNotificationPresentation
 {
     public const BRAND_NAME = 'LoLo Care';
 
     public const LOGO_PATH = 'images/marketing/lolo/lolo-lockup-warm-1024.png';
+
+    /** Keep pay visible in short previews and hide client prices on older saved notifications too. */
+    public static function caregiverDetails(Collection $details): Collection
+    {
+        return $details
+            ->reject(fn ($detail) => in_array(strtolower(trim($detail['label'] ?? '')), [
+                'hourly rate', 'family budget', 'family rate', 'client rate', 'estimated family charge',
+                'estimated charge', 'authorized amount', 'amount billed', 'amount still due', 'amount returned',
+            ], true))
+            ->sortByDesc(fn ($detail) => in_array($detail['label'] ?? '', ['Caregiver gross rate', 'Gross caregiver rate'], true));
+    }
 
     /** @return list<string> */
     public static function eventsForRole(string $role): array
@@ -82,6 +95,7 @@ final class MarketplaceNotificationPresentation
                 MarketplaceEvent::CAREGIVER_ONBOARDING_REMINDER_24H,
                 MarketplaceEvent::INVITATION_RECEIVED,
                 MarketplaceEvent::CAREGIVER_RECRUITMENT,
+                MarketplaceEvent::CAREGIVER_PAY_UPDATED,
                 MarketplaceEvent::MATCHING_REQUEST_REMINDER,
                 MarketplaceEvent::APPLICATION_SUBMITTED,
                 MarketplaceEvent::CARE_REQUEST_WITHDRAWN,
@@ -158,6 +172,7 @@ final class MarketplaceNotificationPresentation
             MarketplaceEvent::INVITATION_SENT => 'Invitation sent',
             MarketplaceEvent::INVITATION_RECEIVED => 'Care invitation',
             MarketplaceEvent::CAREGIVER_RECRUITMENT => 'Care opportunities from LoLo',
+            MarketplaceEvent::CAREGIVER_PAY_UPDATED => 'Caregiver pay updated',
             MarketplaceEvent::NEW_APPLICANT => 'New caregiver application',
             MarketplaceEvent::APPLICATION_SUBMITTED => 'Application submitted',
             MarketplaceEvent::CARE_REQUEST_WITHDRAWN => 'Request withdrawn',
@@ -262,6 +277,7 @@ final class MarketplaceNotificationPresentation
             MarketplaceEvent::INVITATION_RECEIVED,
             MarketplaceEvent::MATCHING_REQUEST_REMINDER => 'Review care details',
             MarketplaceEvent::CAREGIVER_RECRUITMENT => 'View job & apply',
+            MarketplaceEvent::CAREGIVER_PAY_UPDATED => 'Review pay details',
             MarketplaceEvent::APPLICATION_SUBMITTED,
             MarketplaceEvent::CAREGIVER_HIRED,
             MarketplaceEvent::HIRE_CONFIRMED => 'View care details',

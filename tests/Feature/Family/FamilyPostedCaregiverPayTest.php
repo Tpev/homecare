@@ -10,8 +10,10 @@ use App\Models\CareBookingPayment;
 use App\Models\CaregiverProfile;
 use App\Models\CareRequest;
 use App\Models\CareTask;
+use App\Models\MarketplaceNotificationDelivery;
 use App\Models\User;
 use App\Services\CustomerCare\CaregiverPayService;
+use App\Services\Marketplace\CareRequestHiringService;
 use App\Services\Notifications\MarketplaceNotificationContextBuilder;
 use App\Services\RegularCare\CarePlanOccurrenceService;
 use App\Services\RegularCare\CarePlanService;
@@ -105,6 +107,11 @@ class FamilyPostedCaregiverPayTest extends TestCase
         $plan = app(CarePlanService::class)->activateFromRecurringRequest($request, $application, $family);
         $pricing = app(MarketplacePricing::class);
         $this->assertSame($rate, $pricing->quoteForPlan($plan, $caregiver->id, 60)['caregiver_gross_rate_cents']);
+        $confirmation = $caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::CAREGIVER_HIRED)
+            ->where('channel', 'email')->sole();
+        $details = collect($confirmation->payload['email_details'])->pluck('value', 'label');
+        $this->assertSame('$'.number_format($rate / 100, 2).'/hour', $details['Caregiver gross rate']);
+        $this->assertFalse($details->has('Hourly rate'));
         $visits = $plan->generatedBookings()->orderBy('scheduled_start_at')->get();
         $this->assertGreaterThan(1, $visits->count());
         foreach ($visits as $visit) {
@@ -130,6 +137,44 @@ class FamilyPostedCaregiverPayTest extends TestCase
                 ->assertDontSee('caregiver_pay_override_cents')->assertDontSee(number_format($rate / 100, 2))
                 ->call('setActiveTab', 'visits')->assertDontSee('caregiver_gross_rate_cents')->assertDontSee(number_format($rate / 100, 2));
         }
+    }
+
+    public static function recurringHireEmails(): array
+    {
+        return [
+            'family hire' => [false, '24.00'],
+            'hiring service with custom pay' => [true, '31.25'],
+        ];
+    }
+
+    #[DataProvider('recurringHireEmails')]
+    public function test_recurring_hire_email_shows_only_the_caregivers_gross_rate(bool $viaService, string $rate): void
+    {
+        [$request, $family, $caregiver] = $this->scenario('recurring');
+        if ($rate !== '24.00') {
+            $this->override($request, $rate);
+            $request->refresh();
+        }
+        $application = $request->applications()->create([
+            'caregiver_user_id' => $caregiver->id, 'status' => 'applied', 'proposed_rate' => 30,
+        ]);
+
+        if ($viaService) {
+            app(CareRequestHiringService::class)->hire($family, $application->fresh());
+        } else {
+            Livewire::actingAs($family)->test(ManageCareRequest::class, ['careRequest' => $request->id])
+                ->call('reviewHire', $application->id)
+                ->call('confirmReviewedHire')->assertHasNoErrors();
+        }
+
+        $delivery = MarketplaceNotificationDelivery::query()
+            ->where('user_id', $caregiver->id)->where('event_key', MarketplaceEvent::CAREGIVER_HIRED)
+            ->where('channel', 'email')->sole();
+        $details = collect($delivery->payload['email_details'])->pluck('value', 'label')->all();
+        $this->assertSame('$'.$rate.'/hour', $details['Caregiver gross rate'] ?? null, json_encode($details));
+        $this->assertSame($family->name, $details['Family']);
+        $this->assertArrayNotHasKey('Hourly rate', $details);
+        $this->assertNotContains('$30.00/hour', $details);
     }
 
     public function test_family_pages_livewire_and_serialized_records_never_expose_caregiver_pay(): void

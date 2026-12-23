@@ -20,6 +20,7 @@ use App\Models\CareTask;
 use App\Models\ContinuousCoveragePlan;
 use App\Models\FamilyAccountActivityLog;
 use App\Models\Language;
+use App\Models\MarketplaceNotificationDelivery;
 use App\Models\Skill;
 use App\Models\User;
 use App\Services\CareHours\CareHourRequestFundingService;
@@ -27,10 +28,12 @@ use App\Services\CustomerCare\CareAssistanceEnrollmentService;
 use App\Services\CustomerCare\ManagedCareService;
 use App\Services\FamilyAccounts\FamilyAccountContext;
 use App\Services\Marketplace\CareRequestInvitationResponseService;
+use App\Services\Marketplace\CareRequestInvitationService;
 use App\Services\Marketplace\CareRequestRecruitmentEmail;
 use App\Services\Payments\BookingPaymentService;
 use App\Services\Payments\StripeClient;
 use App\Services\RegularCare\CarePlanOccurrenceService;
+use App\Support\MarketplaceEvent;
 use App\Support\MarketplacePricing;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -209,6 +212,32 @@ class CareAssistanceWorkflowTest extends TestCase
             $this->assertSame(3000, $visit->family_care_rate_cents);
             $this->assertSame(2700, $visit->caregiver_gross_rate_cents);
         }
+    }
+
+    public function test_care_assistance_invitation_body_and_details_match_the_caregiver_offer(): void
+    {
+        [$staff, $customer] = $this->people();
+        $this->enroll($staff, $customer);
+        $caregiver = $this->caregiver();
+
+        foreach ([null, '24.75'] as $override) {
+            $request = $this->request($staff, $customer, ['caregiver_hourly_rate' => $override]);
+            $result = app(CareRequestInvitationService::class)->send($customer, $request, $caregiver, staffActor: $staff);
+            $this->assertTrue($result->sentNow, $result->message);
+            $delivery = MarketplaceNotificationDelivery::query()
+                ->where('user_id', $caregiver->id)->where('event_key', MarketplaceEvent::INVITATION_RECEIVED)
+                ->where('notifiable_id', $result->invitation->id)->where('channel', 'email')->sole();
+
+            $rate = '$'.($override ?? '20.00').'/hour';
+            $this->assertStringContainsString($rate.' before Stripe processing fees', $delivery->payload['email']['body']);
+            $this->assertContains($rate, array_column($delivery->payload['email_details'], 'value'));
+            $this->assertStringNotContainsString('$23.00', json_encode($delivery->payload));
+        }
+
+        Livewire::actingAs($caregiver)->test(InvitationsIndex::class)
+            ->assertSee('$20.00/hour before Stripe processing fees')
+            ->assertSee('$24.75/hour before Stripe processing fees')
+            ->assertDontSee('$23.00/hour');
     }
 
     public function test_caregiver_invitation_rates_and_views_do_not_expose_application_details(): void

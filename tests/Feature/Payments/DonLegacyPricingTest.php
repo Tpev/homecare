@@ -22,6 +22,7 @@ use App\Services\Payments\BookingPaymentService;
 use App\Services\Payments\BookingPaymentV2Service;
 use App\Services\Payments\DonLegacyPricingService;
 use App\Services\Payments\StripeClient;
+use App\Support\MarketplaceEvent;
 use App\Support\MarketplacePricing;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -253,6 +254,13 @@ class DonLegacyPricingTest extends TestCase
         $this->assertNotSame($source->care_request_id, $request->id);
         $this->assertSame(15.75, (float) $request->budget_max);
         $this->assertSame($source->caregiver_user_id, $request->invitations()->firstOrFail()->caregiver_user_id);
+        $email = $source->caregiver->notificationDeliveries()->where('event_key', MarketplaceEvent::INVITATION_RECEIVED)
+            ->where('channel', 'email')->sole();
+        $details = collect($email->payload['email_details'])->pluck('value', 'label');
+        $rate = $request->invitations()->sole()->caregiver_accepted_rate_cents;
+        $this->assertSame('$'.number_format($rate / 100, 2).'/hour', $details['Caregiver gross rate']);
+        $this->assertFalse($details->has('Family budget'));
+        $this->assertNotContains('$15.75/hour', $details);
         $this->assertSame($before, $source->fresh()->getRawOriginal());
         $this->assertDatabaseCount('care_booking_payments', 0);
     }

@@ -4,6 +4,7 @@ namespace App\Livewire\Caregiver;
 
 use App\Models\CareRequestInvitation;
 use App\Services\Marketplace\CareRequestInvitationResponseService;
+use App\Services\Marketplace\CareRequestInvitationService;
 use App\Support\CaregiverPrelaunch;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -60,7 +61,7 @@ class InvitationsIndex extends Component
             ->findOrFail($invitationId);
     }
 
-    public function render()
+    public function render(CareRequestInvitationService $service)
     {
         CareRequestInvitation::query()
             ->where('caregiver_user_id', auth()->id())
@@ -74,7 +75,7 @@ class InvitationsIndex extends Component
 
         $invitations = CareRequestInvitation::query()
             ->with([
-                'careRequest:id,care_assistance_pricing_agreement_id,family_account_id,title,status,request_type,preferred_response_hours,is_private,city,state,requested_start_at,requested_end_at,recurring_days,recurring_start_time,recurring_end_time,recurring_schedule,recurring_ends_on',
+                'careRequest:id,care_assistance_pricing_agreement_id,family_account_id,caregiver_pay_override_cents,caregiver_pay_revision,caregiver_pay_key,title,status,request_type,preferred_response_hours,is_private,city,state,requested_start_at,requested_end_at,recurring_days,recurring_start_time,recurring_end_time,recurring_schedule,recurring_ends_on',
                 'careRequest.recipient:id,care_request_id,recipient_is_requester,full_name,relationship_to_family',
                 'family:id,name',
                 'application:id',
@@ -87,6 +88,9 @@ class InvitationsIndex extends Component
 
         return view('livewire.caregiver.invitations-index', [
             'invitations' => $invitations,
+            'payLabels' => $invitations->mapWithKeys(fn (CareRequestInvitation $invitation) => [
+                $invitation->id => $service->caregiverPayLabel($invitation),
+            ]),
             'prelaunchMode' => CaregiverPrelaunch::enabled(),
         ]);
     }

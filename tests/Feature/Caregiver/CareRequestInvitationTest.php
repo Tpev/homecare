@@ -7,6 +7,7 @@ use App\Livewire\Caregiver\InvitationsIndex;
 use App\Livewire\Caregiver\ShowCaregiver;
 use App\Models\CareBooking;
 use App\Models\CaregiverProfile;
+use App\Models\CarePricingAgreement;
 use App\Models\CareRequest;
 use App\Models\CareRequestApplication;
 use App\Models\CareRequestInvitation;
@@ -162,6 +163,7 @@ class CareRequestInvitationTest extends TestCase
         $this->actingAs($caregiver)
             ->get(route('caregiver.invitations.index'))
             ->assertOk()
+            ->assertSee('$27.00/hour before Stripe processing fees')
             ->assertSee(route('caregiver.invitations.accept', $invitation), false)
             ->assertSee(route('caregiver.invitations.decline', $invitation), false);
 
@@ -192,6 +194,9 @@ class CareRequestInvitationTest extends TestCase
 
         $component->assertRedirect(route('care-requests.apply', $request->id, false));
 
+        Livewire::actingAs($caregiver)->test(InvitationsIndex::class)
+            ->set('status', 'accepted')->assertSee('$27.00/hour before Stripe processing fees');
+
         $this->actingAs($caregiver)
             ->get(route('care-requests.apply', $request->id))
             ->assertOk()
@@ -207,6 +212,31 @@ class CareRequestInvitationTest extends TestCase
             ->assertDontSee('caregiver-apply-tabs', false)
             ->assertDontSee('No active visit yet')
             ->assertDontSee('setActiveTab(\'support\')', false);
+    }
+
+    public function test_invitation_pay_honors_the_offer_and_does_not_quote_new_rates_on_closed_invitations(): void
+    {
+        [$family, $caregiver, $request] = $this->seedContext();
+        $request->forceFill(['caregiver_pay_override_cents' => 3125])->save();
+        $invitation = CareRequestInvitation::create([
+            'care_request_id' => $request->id,
+            'family_user_id' => $family->id,
+            'caregiver_user_id' => $caregiver->id,
+            'status' => CareRequestInvitation::STATUS_PENDING,
+            'expires_at' => now()->addDay(),
+        ]);
+        $invitation->forceFill(['caregiver_accepted_fee_policy' => CarePricingAgreement::PLATFORM_PAYS_PROCESSING])->save();
+        $request->forceFill(['caregiver_pay_override_cents' => 2400])->save();
+
+        $page = Livewire::actingAs($caregiver)->test(InvitationsIndex::class)
+            ->assertSee('$31.25/hour. LoLo covers payment processing costs')
+            ->assertDontSee('$24.00/hour')->assertDontSee('before Stripe processing fees');
+
+        foreach (['declined', 'expired', 'cancelled'] as $status) {
+            $invitation->update(['status' => $status]);
+            $page->set('status', $status)->assertSee($request->title)
+                ->assertDontSee('$31.25/hour')->assertDontSee('$24.00/hour');
+        }
     }
 
     public function test_caregiver_can_apply_without_cover_note(): void
