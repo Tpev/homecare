@@ -18,7 +18,7 @@
                 </form>
                 <p role="alert" class="notice"></p>
                 <a class="link" href="#challenge">Continue as a guest</a>
-                <p class="note">Guest progress is linked to this browser. Your email stays private and is used to sign you in.</p>
+                <p class="note">Guest progress is linked to this browser. LoLo administrators can see your sign-in email. It never appears on the leaderboard.</p>
             @else
                 <h1>{{ $player->name ? 'My profile' : 'Choose your player name' }}</h1>
                 <p class="note">{{ $player->email }}</p>

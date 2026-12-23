@@ -3,7 +3,7 @@
         <h2 id="directory-title">Game users</h2>
         <span>{{ $count($users->total()) }} {{ $users->total() === 1 ? 'user' : 'users' }}</span>
     </div>
-    <p>Includes private accounts. Each guest ID represents one browser.</p>
+    <p>Only LoLo administrators can see registered users’ email addresses here. Each guest ID represents one browser.</p>
     <form method="get" action="{{ route('admin.play-for-memories') }}" class="directory-filters" role="search">
         <input type="hidden" name="period" value="{{ $period }}">
         <input type="hidden" name="view" value="users">
@@ -46,6 +46,9 @@
                                 <div>
                                     {{ $user->registered() ? ($user->name ?? 'Registered user') : 'Guest' }}
                                     <small>#{{ $user->id }}</small>
+                                    @if ($user->registered() && $user->email)
+                                        <bdi class="user-email">{{ $user->email }}</bdi>
+                                    @endif
                                 </div>
                             </div>
                         </th>

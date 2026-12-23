@@ -32,14 +32,14 @@ class MemoryReportTest extends TestCase
         $this->get(self::REPORT.'?period=bogus')->assertNotFound();
     }
 
-    public function test_admin_directory_includes_private_and_unnamed_accounts_and_guests_without_login_details(): void
+    public function test_admin_directory_shows_email_only_for_registered_accounts_including_private_and_unnamed_users(): void
     {
         $this->actingAs(User::factory()->create(['role' => 'admin']));
         $this->travelTo(CarbonImmutable::parse('2027-01-04 23:30', MemoryCompetition::ZONE));
         $account = MemoryPlayer::create(['name' => 'River Blue', 'email' => 'river@example.test', 'registered_at' => now()]);
         $unnamed = MemoryPlayer::create(['email' => 'another@example.test', 'registered_at' => now()]);
-        $listed = MemoryPlayer::create(['name' => 'Sunshine', 'registered_at' => now(), 'listed' => true]);
-        $guest = MemoryPlayer::create();
+        $listed = MemoryPlayer::create(['name' => 'Sunshine', 'email' => 'sun+shine@example.test', 'registered_at' => now(), 'listed' => true]);
+        $guest = MemoryPlayer::create(['email' => 'unverified@example.test']);
         MemoryPlayer::create(); // Unused guest remaining after a sign-in.
         $competition = app(MemoryCompetition::class);
         $competition->visit($guest, $competition->today());
@@ -51,12 +51,15 @@ class MemoryReportTest extends TestCase
             ->assertSeeText('4 users')->assertSeeText('River Blue')->assertSeeText('Private')
             ->assertSeeText('Sunshine')->assertSeeText('Listed')->assertSeeText('#'.$guest->id)
             ->assertSeeText('Registered user')->assertSeeText('#'.$unnamed->id)
-            ->assertDontSee('river@example.test')->assertDontSee('another@example.test');
+            ->assertSeeText('river@example.test')->assertSeeText('another@example.test')
+            ->assertSeeText('sun+shine@example.test')->assertDontSee('unverified@example.test');
         $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
         $this->assertTrue($response->headers->hasCacheControlDirective('private'));
-        $this->assertArrayNotHasKey('email', $response->viewData('users')->first()->getAttributes());
-        $this->get(self::USERS.'&type=registered&q=RIVER')->assertSeeText('1 user')->assertSeeText('River Blue')->assertDontSee('Sunshine');
-        $this->get(self::USERS.'&type=guests&q=%23'.$guest->id)->assertSeeText('1 user')->assertSeeText('#'.$guest->id)->assertDontSee('River Blue');
+        $this->assertArrayNotHasKey('email', $response->viewData('users')->firstWhere('id', $account->id)->toArray());
+        $this->get(self::USERS.'&type=registered&q=RIVER')->assertSeeText('1 user')->assertSeeText('River Blue')
+            ->assertSeeText('river@example.test')->assertDontSee('Sunshine')->assertDontSee('sun+shine@example.test');
+        $this->get(self::USERS.'&type=guests&q=%23'.$guest->id)->assertSeeText('1 user')->assertSeeText('#'.$guest->id)
+            ->assertDontSee('River Blue')->assertDontSee('@example.test');
         $this->get(self::USERS.'&type=guests&q=%23'.$account->id)->assertSeeText('No users on this page.');
         $this->get(self::USERS.'&q=%25')->assertSeeText('No users on this page.');
         $this->get(self::USERS.'&type=bogus')->assertNotFound();

@@ -93,7 +93,7 @@ class MemoryReportController extends Controller
         ');
         $users = MemoryPlayer::query()
             ->leftJoinSub($summary, 'activity', 'activity.player_id', '=', 'memory_players.id')
-            ->select(['memory_players.id', 'name', 'avatar', 'registered_at', 'listed', 'last_visit', 'started', 'completed', 'points'])
+            ->select(['memory_players.id', 'name', 'email', 'avatar', 'registered_at', 'listed', 'last_visit', 'started', 'completed', 'points'])
             ->where(fn ($query) => $query->whereNotNull('last_visit')->orWhere($registered))
             ->when($type === 'registered', fn ($query) => $query->whereNotNull('registered_at'))
             ->when($type === 'guests', fn ($query) => $query->whereNull('registered_at'))

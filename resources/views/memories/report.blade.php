@@ -7,7 +7,7 @@
     <title>Play for Memories · {{ $view === 'users' ? 'Users' : 'Activity report' }} · LoLo Care</title>
     <link rel="icon" href="/memories/flower.svg">
     <link rel="stylesheet" href="/memories/style.css">
-    <link rel="stylesheet" href="/memories/report.css?v=2">
+    <link rel="stylesheet" href="/memories/report.css?v=3">
 </head>
 <body>
     @php
