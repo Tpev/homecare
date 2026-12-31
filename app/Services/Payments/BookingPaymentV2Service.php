@@ -60,6 +60,13 @@ class BookingPaymentV2Service
 
         $primaryCents = min($targetCents, $authorizedCents);
         $primaryCharge = $this->chargeOperation($payment, 'primary');
+        $renewed = data_get($payment->metadata, 'authorization_purpose') === 'expired_hold';
+        if ($renewed && ($authorizedCents !== $targetCents || $booking->dispute_opened_at
+            || $booking->cancelled_at || ! $booking->timesheet_submitted_at || $booking->worked_minutes <= 0
+            || ! in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true)
+            || $booking->timeCorrections()->active()->exists())) {
+            throw new PaymentException('This visit changed after payment review. Contact LoLo support before paying.');
+        }
 
         if ($oct17Recovery && ($targetCents !== Oct17RecoveryPaymentGuard::TARGET_CHARGE_CENTS
             || $primaryCents !== Oct17RecoveryPaymentGuard::TARGET_CHARGE_CENTS
@@ -75,15 +82,19 @@ class BookingPaymentV2Service
         }
 
         if (! $primaryCharge) {
-            $capture = $oct17Recovery
-                ? $this->captureOct17Authorization($payment)
-                : ($recoveredAuthorization
-                    ? $this->captureRecoveredAuthorization($payment, $primaryCents)
-                    : $this->stripe->capturePaymentIntent(
-                        (string) $payment->stripe_payment_intent_id,
-                        $primaryCents,
-                        $this->key($payment, 'capture-primary', $primaryCents),
-                    ));
+            if ($renewed) {
+                $capture = $this->captureRenewedHold($payment, $primaryCents);
+            } elseif ($oct17Recovery) {
+                $capture = $this->captureOct17Authorization($payment);
+            } elseif ($recoveredAuthorization) {
+                $capture = $this->captureRecoveredAuthorization($payment, $primaryCents);
+            } else {
+                $capture = $this->stripe->capturePaymentIntent(
+                    (string) $payment->stripe_payment_intent_id,
+                    $primaryCents,
+                    $this->key($payment, 'capture-primary', $primaryCents),
+                );
+            }
             $primaryCharge = $this->recordChargeResult($payment, $capture, 'primary', $primaryCents);
             CareBookingPaymentAttempt::query()
                 ->where('stripe_payment_intent_id', $payment->stripe_payment_intent_id)
@@ -1794,6 +1805,32 @@ class BookingPaymentV2Service
         // A capture response can be lost after Stripe succeeds. Reconcile that same
         // charge on replay instead of issuing another capture or authorization.
         Oct17RecoveryPaymentGuard::assertTargetChargeResult($payment, $result);
+
+        return $result;
+    }
+
+    /** An ambiguous capture must resume the same intent, including after a lost response. */
+    private function captureRenewedHold(CareBookingPayment $payment, int $amountCents): array
+    {
+        $id = (string) $payment->stripe_payment_intent_id;
+        $result = $this->stripe->retrievePaymentIntent($id);
+        if (($result['id'] ?? null) !== $id || ($result['amount'] ?? null) !== $amountCents
+            || ($result['care_booking_id'] ?? null) !== $payment->care_booking_id
+            || ($result['currency'] ?? null) !== $payment->currency
+            || ($result['customer_id'] ?? null) !== $payment->stripe_customer_id
+            || ($result['payment_method_id'] ?? null) !== $payment->stripe_payment_method_id) {
+            throw new PaymentException('The renewed authorization does not match this visit. Contact LoLo support.');
+        }
+        if (($result['status'] ?? null) === 'requires_capture' && ($result['amount_received'] ?? null) === 0
+            && ($result['amount_capturable'] ?? null) === $amountCents) {
+            $result = $this->stripe->capturePaymentIntent(
+                $id, $amountCents, $this->key($payment, 'capture-renewed-'.$id, $amountCents),
+            );
+        }
+        if (($result['id'] ?? null) !== $id || ($result['status'] ?? null) !== 'succeeded'
+            || ($result['amount_received'] ?? null) !== $amountCents || empty($result['latest_charge_id'])) {
+            throw new PaymentException('The reviewed payment is not confirmed. Check its status before trying again.');
+        }
 
         return $result;
     }

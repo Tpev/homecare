@@ -11,6 +11,7 @@ use App\Models\CareBookingPaymentOperation;
 use App\Models\CareBookingTimeCorrection;
 use App\Models\CaregiverPayout;
 use App\Models\CaregiverPayoutItem;
+use App\Models\PaymentRecoveryLink;
 use App\Services\Notifications\MarketplaceNotificationService;
 use App\Services\RegularCare\CarePlanHealthService;
 use App\Support\MarketplaceEvent;
@@ -357,6 +358,84 @@ class BookingPaymentService
         return $this->authorizationAmountCents($booking);
     }
 
+    /** Bind a family review to this specific expired hold and the total shown on screen. */
+    public function expiredHoldReview(CareBooking $booking): ?string
+    {
+        $payment = $booking->payment;
+        if ($payment?->status !== CareBookingPayment::STATUS_CANCELLED
+            || ! $this->paymentsV2->usesV2($payment) || ! $this->pricing->usesCurrentPricing($booking)
+            || ! in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true)
+            || ! $booking->timesheet_submitted_at || $booking->worked_minutes <= 0 || $booking->family_confirmed_at
+            || $payment->hasPrepaidVisitHold()
+            || app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
+            return null;
+        }
+
+        return hash('sha256', implode('|', [
+            $booking->id, $booking->family_account_id, $booking->family_user_id, $booking->caregiver_user_id,
+            $booking->timesheet_submitted_at, $booking->worked_minutes, $this->captureAmountCents($booking, $payment),
+            $payment->id, $payment->currency, $payment->stripe_customer_id, $payment->stripe_payment_method_id,
+            $payment->stripe_payment_intent_id,
+        ]));
+    }
+
+    /** Only the explicit family approval may replace a cancelled hold. Commit its ID before capture. */
+    public function renewReviewedHold(CareBooking $reviewed, string $review): void
+    {
+        $payment = DB::transaction(function () use ($reviewed, $review): CareBookingPayment {
+            $booking = CareBooking::lockForUpdate()->findOrFail($reviewed->id);
+            $payment = $booking->payment()->lockForUpdate()->firstOrFail();
+            $booking->setRelation('payment', $payment);
+            if ($review !== $this->expiredHoldReview($booking) || $booking->dispute_opened_at
+                || $booking->replacement_released_at || $booking->late_cancel_flag || $booking->dispute_status === 'open'
+                || $booking->cancelled_at || $booking->no_show_flag || $booking->careRequest?->staff_archived_at
+                || ! $booking->family_terms_accepted_at || $payment->family_account_id !== $booking->family_account_id
+                || $payment->family_user_id !== $booking->family_user_id || $payment->caregiver_user_id !== $booking->caregiver_user_id
+                || ! $payment->stripe_customer_id || ! $payment->stripe_payment_method_id || ! $payment->stripe_payment_intent_id
+                || $booking->familyAccount?->stripe_customer_id !== $payment->stripe_customer_id
+                || $payment->currency !== $this->stripe->currency() || $payment->stripe_overage_payment_intent_id
+                || $payment->amount_captured_cents || $payment->captured_at || $payment->amount_refunded_cents
+                || $payment->stripe_transfer_id || $payment->transferred_at || $booking->corrections()->exists()
+                || $payment->stripe_primary_charge_id || $payment->stripe_overage_charge_id || $payment->overage_pending_cents
+                || PaymentRecoveryLink::where('care_booking_id', $booking->id)->whereNull('revoked_at')
+                    ->whereNull('completed_at')->where('expires_at', '>', now())->exists()
+                || $booking->paymentOperations()->whereNotIn('type', [
+                    CareBookingPaymentOperation::TYPE_AUTHORIZATION, CareBookingPaymentOperation::TYPE_AUTHORIZATION_RELEASE,
+                ])->exists()
+                || $payment->attempts()->where(function ($query) use ($payment) {
+                    $query->whereNotNull('captured_at')
+                        ->orWhere(fn ($other) => $other->where('is_active', true)
+                            ->where('stripe_payment_intent_id', '!=', $payment->stripe_payment_intent_id));
+                })->exists()) {
+                throw new PaymentException('This visit or its payment changed. Review the visit again before paying.');
+            }
+
+            // Apply the same prepaid, dispute, correction and special-settlement exclusions as guest recovery.
+            $offer = app(PaymentRecoveryService::class)->offer($booking);
+            $intent = $this->stripe->retrievePaymentIntent($payment->stripe_payment_intent_id);
+            if ($offer['purpose'] !== 'payment' || $offer['amount'] !== $this->captureAmountCents($booking, $payment)
+                || ($intent['amount'] ?? null) !== (int) $payment->amount_authorized_cents
+                || ($intent['id'] ?? null) !== $payment->stripe_payment_intent_id
+                || ($intent['status'] ?? null) !== 'canceled' || ($intent['cancellation_reason'] ?? null) !== 'expired'
+                || ($intent['capture_method'] ?? null) !== 'manual' || ($intent['care_booking_id'] ?? null) !== $booking->id
+                || ($intent['amount_received'] ?? null) !== 0 || ($intent['amount_capturable'] ?? null) !== 0
+                || ($intent['currency'] ?? null) !== $payment->currency
+                || ($intent['customer_id'] ?? null) !== $payment->stripe_customer_id
+                || ($intent['payment_method_id'] ?? null) !== $payment->stripe_payment_method_id) {
+                throw new PaymentException('The old payment could not be verified as expired and unpaid. Contact LoLo support.');
+            }
+
+            return $this->prepareAuthorizationIntentForAmount(
+                $booking, $offer['amount'], 'expired-hold:'.$review, 'expired_hold', null
+            );
+        });
+
+        if ($payment->status !== CareBookingPayment::STATUS_AUTHORIZED) {
+            throw new PaymentException('Your bank did not authorize the payment. Check Billing & Payments for card verification or use another card.');
+        }
+        $reviewed->setRelation('payment', $payment);
+    }
+
     private function prepareAuthorizationIntentForAmount(
         CareBooking $booking,
         int $amountCents,
@@ -412,6 +491,11 @@ class BookingPaymentService
 
         $currency = $this->stripe->currency();
         $paymentMethodId = (string) ($defaultPaymentMethod['id'] ?? '');
+        $renewal = $purpose === 'expired_hold';
+        if ($renewal && ($existing?->stripe_customer_id !== $customerId
+            || $existing->stripe_payment_method_id !== $paymentMethodId)) {
+            throw new PaymentException('The saved payment method changed. Review Billing & Payments before paying.');
+        }
         $authorizationKey = hash('sha256', implode('|', [
             $booking->id,
             $revisionKey,
@@ -458,7 +542,9 @@ class BookingPaymentService
         );
 
         try {
-            $intent = $this->stripe->createManualAuthorizationIntent(
+            $intent = $renewal ? $this->stripe->createManualAuthorization(
+                $booking, $customerId, $paymentMethodId, $amountCents, $currency, 'booking-renew-'.$authorizationKey,
+            ) : $this->stripe->createManualAuthorizationIntent(
                 $booking,
                 $customerId,
                 $paymentMethodId,
@@ -467,6 +553,10 @@ class BookingPaymentService
                 'booking-auth-'.$authorizationKey,
             );
         } catch (PaymentException $exception) {
+            if ($renewal) {
+                // Leave the original ID intact. A retry uses the same Stripe idempotency key.
+                throw $exception;
+            }
             $payment = $this->persistAuthorizationFailure(
                 booking: $booking,
                 customerId: $customerId,
@@ -480,6 +570,10 @@ class BookingPaymentService
             throw $exception;
         }
 
+        if ($renewal && (empty($intent['payment_intent_id']) || $intent['payment_intent_id'] === $previousIntentId
+            || ($intent['amount'] ?? null) !== $amountCents)) {
+            throw new PaymentException('The replacement payment could not be verified. Contact LoLo support.');
+        }
         $status = (string) ($intent['status'] ?? '');
         $paymentStatus = $status === 'requires_capture'
             ? CareBookingPayment::STATUS_AUTHORIZED
@@ -503,6 +597,7 @@ class BookingPaymentService
                     : null,
                 'authorization_expires_at' => $intent['authorization_expires_at'],
                 'authorized_at' => $paymentStatus === CareBookingPayment::STATUS_AUTHORIZED ? now() : null,
+                'reauthorized_at' => $renewal && $paymentStatus === CareBookingPayment::STATUS_AUTHORIZED ? now() : $existing?->reauthorized_at,
                 'failed_at' => $paymentStatus === CareBookingPayment::STATUS_AUTHORIZED ? null : now(),
                 'last_error' => $paymentStatus === CareBookingPayment::STATUS_AUTHORIZED
                     ? null
@@ -570,7 +665,10 @@ class BookingPaymentService
             }
         }
 
-        $this->notifyAuthorizationState($booking, $payment, $paymentStatus);
+        // A completed shift is about to be captured. Do not send an upcoming-visit notice.
+        if (! $renewal) {
+            $this->notifyAuthorizationState($booking, $payment, $paymentStatus);
+        }
 
         return $payment;
     }
@@ -713,7 +811,7 @@ class BookingPaymentService
             return $payment;
         }
 
-        if ($this->isAuthorizationExpired($payment)) {
+        if ($this->isAuthorizationExpired($payment) && data_get($payment->metadata, 'authorization_purpose') !== 'expired_hold') {
             try {
                 $payment = $this->authorizeForBooking($booking, forceReauthorize: true, notify: $notify);
             } catch (PaymentException $e) {

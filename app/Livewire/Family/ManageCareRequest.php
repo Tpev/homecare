@@ -69,6 +69,9 @@ class ManageCareRequest extends Component
 
     public bool $reviewingCompletion = false;
 
+    #[Locked]
+    public ?string $expiredHoldReview = null;
+
     #[Url(as: 'view', history: true)]
     public string $caregiverView = 'search';
 
@@ -419,6 +422,8 @@ class ManageCareRequest extends Component
     public function reviewCompletion(): void
     {
         abort_unless($this->requestItem->booking, 404);
+        $this->expiredHoldReview = $this->isStaffWorkspace() ? null
+            : app(BookingPaymentService::class)->expiredHoldReview($this->requestItem->booking);
         $this->reviewingCompletion = true;
         $this->reviewingApplicationId = null;
         $this->dispatch('care-decision-opened');
@@ -426,6 +431,7 @@ class ManageCareRequest extends Component
 
     public function closeDecisionReview(): void
     {
+        $this->expiredHoldReview = null;
         $this->reviewingApplicationId = null;
         $this->reviewedOfferVersion = null;
         $this->reviewedScheduleToken = null;
@@ -458,6 +464,20 @@ class ManageCareRequest extends Component
     {
         abort_unless($this->reviewingCompletion, 403);
         $this->reviewingCompletion = false;
+        if ($this->expiredHoldReview !== null) {
+            $this->authorizeWorkspace();
+            abort_unless($this->requestItem->booking, 404);
+            $review = $this->expiredHoldReview;
+            $this->expiredHoldReview = null;
+            try {
+                app(BookingPaymentService::class)->renewReviewedHold($this->requestItem->booking, $review);
+            } catch (PaymentException $exception) {
+                $this->refreshRequestItem();
+                session()->flash('status', $exception->userMessage);
+
+                return;
+            }
+        }
         $this->completeBooking();
     }
 

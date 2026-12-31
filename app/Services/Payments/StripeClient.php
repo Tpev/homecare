@@ -1737,6 +1737,9 @@ class StripeClient
             'status' => (string) $intent->status,
             'amount' => (int) $intent->amount,
             'amount_capturable' => (int) ($intent->amount_capturable ?? 0),
+            'cancellation_reason' => $payload['cancellation_reason'] ?? null,
+            'capture_method' => $payload['capture_method'] ?? null,
+            'care_booking_id' => (int) data_get($payload, 'metadata.care_booking_id', 0),
             'amount_received' => (int) ($intent->amount_received ?? 0),
             'customer_id' => is_array($payload['customer'] ?? null)
                 ? (string) ($payload['customer']['id'] ?? '') : (string) ($payload['customer'] ?? ''),
