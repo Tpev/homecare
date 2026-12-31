@@ -412,7 +412,7 @@ class BookingPaymentService
 
             // Apply the same prepaid, dispute, correction and special-settlement exclusions as guest recovery.
             $offer = app(PaymentRecoveryService::class)->offer($booking);
-            $intent = $this->stripe->retrievePaymentIntent($payment->stripe_payment_intent_id);
+            $intent = $this->stripe->retrieveVisitHoldForReview($payment->stripe_payment_intent_id);
             if ($offer['purpose'] !== 'payment' || $offer['amount'] !== $this->captureAmountCents($booking, $payment)
                 || ($intent['amount'] ?? null) !== (int) $payment->amount_authorized_cents
                 || ($intent['id'] ?? null) !== $payment->stripe_payment_intent_id

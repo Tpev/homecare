@@ -815,6 +815,31 @@ class StripeClient
         return $this->paymentIntentPayload($intent);
     }
 
+    /** @return array<string, mixed> */
+    public function retrieveVisitHoldForReview(string $paymentIntentId): array
+    {
+        if ($this->isBypass()) {
+            throw new PaymentException('Cannot verify an expired hold in preview mode.');
+        }
+
+        try {
+            // Acacia reports expired holds as "automatic", which alone cannot prove expiry.
+            // Request the explicit reason on this read only. Keep all money movement on the SDK default.
+            $intent = $this->client()->paymentIntents->retrieve($paymentIntentId, [], [
+                'stripe_version' => '2026-04-22.dahlia',
+            ]);
+        } catch (ApiErrorException $e) {
+            throw new PaymentException('Unable to verify the previous card hold right now.', $e->getMessage());
+        }
+
+        // The general payload mapper defaults missing amounts to zero. Recovery needs positive evidence.
+        if ($intent->amount_received !== 0 || $intent->amount_capturable !== 0) {
+            throw new PaymentException('The old payment could not be verified as unpaid. Contact LoLo support.');
+        }
+
+        return $this->paymentIntentPayload($intent);
+    }
+
     public function retrievePaymentIntent(string $paymentIntentId): array
     {
         if ($this->isBypass()) {

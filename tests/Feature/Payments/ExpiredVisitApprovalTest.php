@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\ClientInterface;
 use Tests\TestCase;
 
 class ExpiredVisitApprovalTest extends TestCase
@@ -38,7 +40,7 @@ class ExpiredVisitApprovalTest extends TestCase
         parent::setUp();
         Mail::fake();
         Notification::fake();
-        config(['services.stripe.bypass' => false, 'services.stripe.secret' => null, 'services.twilio.bypass' => true]);
+        config(['services.stripe.bypass' => false, 'services.stripe.secret' => 'sk_test_mock_only', 'services.twilio.bypass' => true]);
         $family = User::factory()->create(['role' => 'family']);
         $caregiver = User::factory()->create(['role' => 'caregiver']);
         CaregiverProfile::create([
@@ -77,8 +79,24 @@ class ExpiredVisitApprovalTest extends TestCase
             'payment_method_id' => 'pm_link', 'amount' => 14880, 'amount_received' => 0, 'amount_capturable' => 0,
             'status' => 'canceled', 'cancellation_reason' => 'expired', 'capture_method' => 'manual',
         ];
+        // Exercise the real SDK and mapper for the old hold, including the per-request version.
+        $http = Mockery::mock(ClientInterface::class);
+        $http->shouldReceive('request')->andReturnUsing(function ($method, $url, $headers) {
+            $this->assertSame('get', $method);
+            $this->assertSame('https://api.stripe.com/v1/payment_intents/pi_old', $url);
+            $this->assertContains('Stripe-Version: 2026-04-22.dahlia', $headers);
+            $old = $this->intents['pi_old'];
+            $old['object'] = 'payment_intent';
+            $old['metadata'] = ['care_booking_id' => (string) $old['care_booking_id']];
+            $old['customer'] = $old['customer_id'];
+            $old['payment_method'] = $old['payment_method_id'];
+            unset($old['care_booking_id'], $old['customer_id'], $old['payment_method_id']);
+
+            return [json_encode($old, JSON_THROW_ON_ERROR), 200, []];
+        });
+        ApiRequestor::setHttpClient($http);
         $stripe = Mockery::mock(StripeClient::class)->makePartial();
-        $stripe->shouldReceive('retrievePaymentIntent')->andReturnUsing(fn ($id) => $this->intents[$id]);
+        $stripe->shouldReceive('retrievePaymentIntent')->with('pi_new')->andReturnUsing(fn ($id) => $this->intents[$id]);
         $stripe->shouldReceive('defaultPaymentMethodForCustomer')->with('cus_family')
             ->andReturnUsing(fn () => ['id' => $this->method, 'type' => 'link', 'brand' => 'link', 'last4' => null]);
         $stripe->shouldReceive('createManualAuthorization')->andReturnUsing(function ($visit, $customer, $method, $amount, $currency, $key) use ($b) {
@@ -118,6 +136,13 @@ class ExpiredVisitApprovalTest extends TestCase
         $this->app->instance(StripeClient::class, $stripe);
         app(BookingPaymentV2Service::class)->recordAuthorization($p);
         $this->actingAs($family);
+    }
+
+    protected function tearDown(): void
+    {
+        ApiRequestor::setHttpClient(null);
+        ApiRequestor::resetTelemetry();
+        parent::tearDown();
     }
 
     public function test_review_renews_only_the_actual_total_and_books_one_charge(): void
@@ -207,6 +232,9 @@ class ExpiredVisitApprovalTest extends TestCase
             'dispute' => $b->update(['dispute_opened_at' => now()]),
             'method' => $this->method = 'pm_changed',
             'reason' => $this->intents['pi_old']['cancellation_reason'] = 'requested_by_customer',
+            'ambiguous' => $this->intents['pi_old']['cancellation_reason'] = 'automatic',
+            'capturable' => $this->intents['pi_old']['amount_capturable'] = 14880,
+            'unknown' => $this->intents['pi_old']['amount_received'] = null,
             'customer' => $this->intents['pi_old']['customer_id'] = 'cus_different',
             'received' => $this->intents['pi_old']['amount_received'] = 1,
             'status' => $this->intents['pi_old']['status'] = 'processing',
@@ -222,6 +250,7 @@ class ExpiredVisitApprovalTest extends TestCase
 
     public static function unsafeChanges(): array
     {
-        return [['hours'], ['payment'], ['dispute'], ['method'], ['reason'], ['customer'], ['received'], ['status']];
+        return [['hours'], ['payment'], ['dispute'], ['method'], ['reason'], ['customer'], ['received'], ['status'],
+            ['ambiguous'], ['capturable'], ['unknown']];
     }
 }
