@@ -27,6 +27,11 @@ class ShiftEarningsTransferService
             return $this->pending($payment, $exception->userMessage);
         }
         $operations = $payment->operations()->where('type', Operation::TYPE_TRANSFER)->get();
+        $complimentaryVisit = $payment->care_booking_id === LynVisitCredit::BOOKING;
+        if ($complimentaryVisit && ($operations->count() > 1 || $operations->contains(fn ($op) =>
+            (int) $op->amount_cents !== $net || data_get($op->metadata, 'funding_source') !== 'platform'))) {
+            return $this->pending($payment, 'Review the prior complimentary visit transfer before paying again.');
+        }
         $unpaid = $operations->where('status', '!=', Operation::STATUS_SUCCEEDED);
         if ($unpaid->isNotEmpty() && (int) $operations->sum('amount_cents') > $net) {
             return $this->pending($payment, 'Earnings changed while a transfer was pending. Reconcile its reservation before retrying.');
@@ -55,11 +60,18 @@ class ShiftEarningsTransferService
             // Reversals never restore the lifetime source-charge transfer capacity.
             $usedSource = (int) $forCharge->filter(fn ($op) => data_get($op->metadata, 'funding_source') !== 'platform')->sum('amount_cents');
             $source = min($amount, max(0, (int) $charge->amount_cents - $usedSource));
+            // This visit exceeds its charge. Use a single transfer from LoLo's available balance.
+            if ($complimentaryVisit) {
+                $source = 0;
+            }
             foreach (['charge' => $source, 'platform' => $amount - $source] as $funding => $part) {
                 if ($part <= 0) {
                     continue;
                 }
                 $key = 'shift-pay:'.$payment->id.':'.$charge->id.':'.$funding.':target-'.$target.':'.$part;
+                if ($complimentaryVisit) {
+                    $key = 'shift-pay:'.LynVisitCredit::REFERENCE.':complimentary-hour';
+                }
                 $operation = $payment->operations()->firstOrCreate(['idempotency_key' => $key], [
                     'care_booking_id' => $payment->care_booking_id, 'family_account_id' => $payment->family_account_id,
                     'financial_reference' => $payment->financial_reference, 'parent_operation_id' => $charge->id,

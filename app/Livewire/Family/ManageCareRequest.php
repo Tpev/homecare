@@ -72,6 +72,9 @@ class ManageCareRequest extends Component
     #[Locked]
     public ?string $expiredHoldReview = null;
 
+    #[Locked]
+    public ?int $reviewedVisitCredit = null;
+
     #[Url(as: 'view', history: true)]
     public string $caregiverView = 'search';
 
@@ -422,6 +425,7 @@ class ManageCareRequest extends Component
     public function reviewCompletion(): void
     {
         abort_unless($this->requestItem->booking, 404);
+        $this->reviewedVisitCredit = \App\Services\Payments\LynVisitCredit::receipt($this->requestItem->booking);
         $this->expiredHoldReview = $this->isStaffWorkspace() ? null
             : app(BookingPaymentService::class)->expiredHoldReview($this->requestItem->booking);
         $this->reviewingCompletion = true;
@@ -431,6 +435,7 @@ class ManageCareRequest extends Component
 
     public function closeDecisionReview(): void
     {
+        $this->reviewedVisitCredit = null;
         $this->expiredHoldReview = null;
         $this->reviewingApplicationId = null;
         $this->reviewedOfferVersion = null;
@@ -997,7 +1002,9 @@ class ManageCareRequest extends Component
             );
         } elseif (in_array($booking->status, [CareBooking::STATUS_COMPLETED, CareBooking::STATUS_REVIEWED], true) && ! $booking->family_confirmed_at) {
             try {
-                app(BookingPaymentService::class)->captureForBooking($booking);
+                $credit = $this->reviewedVisitCredit;
+                $this->reviewedVisitCredit = null;
+                app(BookingPaymentService::class)->captureForBooking($booking, reviewedCredit: $credit);
             } catch (PaymentException $e) {
                 session()->flash('status', $e->userMessage);
 

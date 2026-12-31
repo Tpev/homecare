@@ -105,6 +105,9 @@
                     <dl class="space-y-3 rounded-2xl border border-hc-border p-4"><div class="flex justify-between gap-3"><dt>Care hours to use</dt><dd class="font-semibold">{{ \App\Models\CareHourAccount::formatMinutes($careApproval['prepaid_minutes']) }}</dd></div>@if($careApproval['restore_minutes'] > 0)<div class="flex justify-between gap-3"><dt>Hours to return</dt><dd>{{ \App\Models\CareHourAccount::formatMinutes($careApproval['restore_minutes']) }}</dd></div>@endif<div class="flex justify-between gap-3 border-t border-hc-border pt-3"><dt>Separate payment for uncovered time</dt><dd class="font-semibold">${{ number_format($careApproval['card_cents'] / 100, 2) }}</dd></div><p class="text-sm">Approving confirms these hours. Any remaining payment action will appear on this visit.</p></dl>
                 @else
                 <dl class="space-y-3 rounded-2xl border border-hc-border p-4">
+                    @if(($shiftQuote['complimentary_minutes'] ?? 0) === 60)
+                        <div class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-950">One complimentary hour applied. You save $31.00 including the processing fee. Only 1h 28min is billable.</div>
+                    @endif
                     <div class="flex justify-between gap-3"><dt>Care · ${{ number_format($shiftRate, 2) }}/hour</dt><dd>${{ number_format($shiftEarnings, 2) }}</dd></div>
                     <div class="flex justify-between gap-3"><dt>{{ $usesPricingV2 ? 'Processing fee' : 'Platform fee' }}</dt><dd>${{ number_format($estimatedPaymentTotal - $shiftEarnings, 2) }}</dd></div>
                     <div class="flex justify-between gap-3 border-t border-hc-border pt-3 text-lg font-semibold"><dt>Estimated total</dt><dd>${{ number_format($estimatedPaymentTotal, 2) }}</dd></div>

@@ -24,10 +24,22 @@ class BookingPaymentV2Service
         private readonly MarketplacePricing $pricing,
     ) {}
 
-    public function capture(CareBooking $booking, CareBookingPayment $payment): CareBookingPayment
+    public function capture(CareBooking $booking, CareBookingPayment $payment, ?int $reviewedCredit = null): CareBookingPayment
     {
-        return $this->withLockedPayment($payment, function (CareBooking $booking, CareBookingPayment $payment): CareBookingPayment {
+        return $this->withLockedPayment($payment, function (CareBooking $booking, CareBookingPayment $payment) use ($reviewedCredit): CareBookingPayment {
             Oct17RecoveryPaymentGuard::assertV2PaymentAllowed($booking, $payment);
+            if ($booking->id === LynVisitCredit::BOOKING) {
+                if (! $reviewedCredit || $reviewedCredit !== LynVisitCredit::receipt($booking)) {
+                    LynVisitCredit::requireReview($booking);
+                }
+                LynVisitCredit::assertVisit($booking, $payment);
+                if ($payment->amount_captured_cents || $payment->captured_at) {
+                    LynVisitCredit::assertLedger($payment);
+
+                    return $payment;
+                }
+                LynVisitCredit::assertUnpaid($booking, $payment);
+            }
             if ($payment->hasPrepaidVisitHold()) {
                 PrepaidVisitPaymentGuard::assertActualVisitCompleted($booking, $payment);
 
@@ -82,7 +94,17 @@ class BookingPaymentV2Service
         }
 
         if (! $primaryCharge) {
-            if ($renewed) {
+            if ($booking->id === LynVisitCredit::BOOKING) {
+                LynVisitCredit::assertQuote($quote);
+                $capture = app(LynVisitStripeReview::class)->unpaidHold($payment, resume: true);
+                if ($capture['status'] === 'requires_capture') {
+                    $capture = $this->stripe->capturePaymentIntent(
+                        LynVisitCredit::INTENT, LynVisitCredit::TOTAL, $this->key($payment, 'capture-primary', LynVisitCredit::TOTAL)
+                    );
+                }
+                // Never interpret a missing or unexpected capture as an overage to collect.
+                LynVisitCredit::assertCaptured($capture);
+            } elseif ($renewed) {
                 $capture = $this->captureRenewedHold($payment, $primaryCents);
             } elseif ($oct17Recovery) {
                 $capture = $this->captureOct17Authorization($payment);
@@ -106,6 +128,9 @@ class BookingPaymentV2Service
         }
 
         $primaryCaptured = (int) $primaryCharge->amount_cents;
+        if ($booking->id === LynVisitCredit::BOOKING) {
+            LynVisitCredit::assertLedger($payment);
+        }
         $overageCents = max(0, $targetCents - $primaryCaptured);
         $overageCharge = $this->chargeOperation($payment, 'overage');
 
@@ -205,6 +230,13 @@ class BookingPaymentV2Service
         if (! $booking || ! $this->usesV2($payment)) {
             return $payment;
         }
+        if ($booking->id === LynVisitCredit::BOOKING) {
+            if (! $payment->captured_at) {
+                return $payment;
+            }
+            LynVisitCredit::assertVisit($booking, $payment);
+            LynVisitCredit::assertLedger($payment);
+        }
         if ($this->isOct3RecoveryIntent($payment)) {
             $this->assertOct3RecoveryVisitUnchanged($booking, $payment);
         }
@@ -242,6 +274,9 @@ class BookingPaymentV2Service
             (int) ($payment->worked_minutes ?: $this->estimatedMinutes($booking)),
             $feeCents,
         );
+        if ($booking->id === LynVisitCredit::BOOKING) {
+            LynVisitCredit::assertQuote($quote);
+        }
 
         $payment->forceFill([
             'amount_captured_cents' => $capturedCents,
@@ -445,6 +480,8 @@ class BookingPaymentV2Service
             Oct17RecoveryPaymentGuard::assertNormalPaymentFlowAllowed($payment);
             PrepaidVisitPaymentGuard::assertNotHeld($payment);
 
+            LynVisitCredit::requireReview($booking);
+
             return $this->chargeAdjustmentUnlocked($booking, $payment, $amountCents, $adjustmentReference);
         });
     }
@@ -621,6 +658,21 @@ class BookingPaymentV2Service
         }
         if (Oct17RecoveryPaymentGuard::isActiveTarget($payment)) {
             Oct17RecoveryPaymentGuard::assertTargetChargeResult($payment, $financials);
+        }
+        if ($payment->care_booking_id === LynVisitCredit::BOOKING) {
+            // A webhook may be the first receipt after a lost capture response.
+            $booking = $payment->booking;
+            LynVisitCredit::assertVisit($booking, $payment);
+            LynVisitCredit::assertCaptured($financials);
+            if (! $payment->captured_at) {
+                LynVisitCredit::assertUnpaid($booking, $payment);
+                $quote = $this->pricing->quoteForCurrentBooking($booking, LynVisitCredit::MINUTES);
+                LynVisitCredit::assertQuote($quote);
+                $payment->forceFill(array_merge($this->snapshotAttributes($booking, $quote), [
+                    'status' => CareBookingPayment::STATUS_CAPTURED, 'captured_at' => now(),
+                    'amount_captured_cents' => LynVisitCredit::TOTAL,
+                ]))->save();
+            }
         }
         $this->recordChargeResult($payment, $financials, $kind, max(0, $fallback));
         if ($kind === 'overage') {
@@ -876,7 +928,7 @@ class BookingPaymentV2Service
 
     private function transferEarnings(CareBookingPayment $payment, $charges): CareBookingPayment
     {
-        if ($payment->booking->caregiver_pay_key) {
+        if ($payment->booking->caregiver_pay_key || $payment->care_booking_id === LynVisitCredit::BOOKING) {
             return app(ShiftEarningsTransferService::class)->transfer($payment, $charges);
         }
         $booking = $payment->booking;

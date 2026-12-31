@@ -20,6 +20,7 @@ class PaymentRecoveryService
 
     public function offer(CareBooking $booking): array
     {
+        LynVisitCredit::requireReview($booking);
         $booking->loadMissing(['payment', 'familyAccount', 'family', 'application', 'caregiver.caregiverProfile']);
         $payment = $booking->payment;
         if ($payment) {

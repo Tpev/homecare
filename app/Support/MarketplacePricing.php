@@ -272,8 +272,13 @@ class MarketplacePricing
         $familyCareRate = max(0, (int) ($booking->family_care_rate_cents ?? $this->familyCareHourlyCents()));
         $familyFeeRate = max(0, (int) ($booking->family_processing_fee_rate_cents ?? $this->familyProcessingFeeHourlyCents()));
         $caregiverGrossRate = max(0, (int) ($booking->caregiver_gross_rate_cents ?? $this->caregiverGrossHourlyCents()));
-        $familyCare = $this->prorateHourlyCents($familyCareRate, $workedMinutes);
-        $familyFee = $this->prorateHourlyCents($familyFeeRate, $workedMinutes);
+        $familyMinutes = $workedMinutes;
+        if ($workedMinutes === \App\Services\Payments\LynVisitCredit::MINUTES
+            && \App\Services\Payments\LynVisitCredit::receipt($booking)) {
+            $familyMinutes -= 60;
+        }
+        $familyCare = $this->prorateHourlyCents($familyCareRate, $familyMinutes);
+        $familyFee = $this->prorateHourlyCents($familyFeeRate, $familyMinutes);
         $caregiverGross = $this->prorateHourlyCents($caregiverGrossRate, $workedMinutes);
         $total = $familyCare + $familyFee;
         $stripeProcessingFeeCents = max(0, $stripeProcessingFeeCents);
@@ -283,6 +288,7 @@ class MarketplacePricing
             'pricing_agreement_id' => $booking->pricing_agreement_id,
             'caregiver_fee_policy' => $booking->caregiver_fee_policy,
             'worked_minutes' => $workedMinutes,
+            ...($familyMinutes < $workedMinutes ? ['complimentary_minutes' => $workedMinutes - $familyMinutes] : []),
             'hourly_rate' => $familyCareRate / 100,
             'subtotal_cents' => $familyCare,
             'platform_fee_percent' => 0.0,

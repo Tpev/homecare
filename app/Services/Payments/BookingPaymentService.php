@@ -77,6 +77,7 @@ class BookingPaymentService
 
     public function authorizeForBooking(CareBooking $booking, bool $forceReauthorize = false, bool $notify = true): CareBookingPayment|\App\Models\CareHourBookingFunding
     {
+        LynVisitCredit::requireReview($booking);
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         $careHours = app(\App\Services\CareHours\PrepaidBookingFundingService::class);
         if ($careHours->isPrepaid($booking)) { return $careHours->prepare($booking); }
@@ -445,6 +446,7 @@ class BookingPaymentService
         bool $forceNewIntent = false,
         bool $allowNewPaymentMethod = false,
     ): CareBookingPayment {
+        LynVisitCredit::requireReview($booking);
         if ($this->pricing->hasUnappliedAgreement($booking)) {
             throw new PaymentException('This visit needs its agreed pricing restored before payment can be authorized. Please contact LoLo Care support.');
         }
@@ -753,9 +755,20 @@ class BookingPaymentService
         return $this->reconcilePaymentPlan($payment);
     }
 
-    public function captureForBooking(CareBooking $booking, bool $notify = true): CareBookingPayment|\App\Models\CareHourSettlement
+    public function captureForBooking(CareBooking $booking, bool $notify = true, ?int $reviewedCredit = null): CareBookingPayment|\App\Models\CareHourSettlement
     {
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
+        if ($booking->id === LynVisitCredit::BOOKING) {
+            // Never replace this hold, charge a balance or approve in a background job.
+            if (! $reviewedCredit) {
+                LynVisitCredit::requireReview($booking);
+            }
+            $current = $booking->payment()->firstOrFail();
+            $payment = $this->paymentsV2->capture($booking, $current, $reviewedCredit);
+            $this->notifyV2CaptureState($booking, $payment, $notify);
+
+            return $this->reconcilePaymentPlan($payment);
+        }
         if (app(\App\Services\CareHours\PrepaidBookingFundingService::class)->isPrepaid($booking)) {
             return app(\App\Services\CareHours\PrepaidBookingSettlementService::class)->settle($booking);
         }
@@ -1376,6 +1389,10 @@ class BookingPaymentService
     {
         $paymentIntentId = (string) ($object['id'] ?? '');
         $status = (string) ($object['status'] ?? '');
+        // A delayed authorization event must never reopen the credited visit after capture.
+        if ($payment->care_booking_id === LynVisitCredit::BOOKING && $status !== 'succeeded' && $payment->captured_at) {
+            return $payment;
+        }
         // A declined balance does not undo the charge already collected for this visit.
         if ($paymentIntentId !== '' && $paymentIntentId === $payment->stripe_overage_payment_intent_id && $status !== 'succeeded') {
             if (in_array($status, ['requires_action', 'requires_payment_method', 'canceled'], true)) {
