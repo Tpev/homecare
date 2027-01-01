@@ -755,7 +755,32 @@ class BookingPaymentService
         return $this->reconcilePaymentPlan($payment);
     }
 
-    public function captureForBooking(CareBooking $booking, bool $notify = true, ?int $reviewedCredit = null): CareBookingPayment|\App\Models\CareHourSettlement
+    private function verifyAutomaticCapture(CareBooking $booking, CareBookingPayment $payment): void
+    {
+        $authorized = (int) $payment->amount_authorized_cents;
+        $amount = $this->captureAmountCents($booking, $payment);
+        if ($payment->status !== CareBookingPayment::STATUS_AUTHORIZED || $this->isAuthorizationExpired($payment)
+            || $amount <= 0 || $amount > $authorized) {
+            throw new PaymentException('Automatic approval requires an active hold covering the full visit.');
+        }
+
+        $intent = $this->stripe->retrievePaymentIntent($payment->stripe_payment_intent_id);
+        if (($intent['id'] ?? null) !== $payment->stripe_payment_intent_id
+            || ($intent['status'] ?? null) !== 'requires_capture'
+            || ($intent['capture_method'] ?? null) !== 'manual'
+            || ($intent['care_booking_id'] ?? null) !== $booking->id
+            || ($intent['customer_id'] ?? null) !== $payment->stripe_customer_id
+            || ($intent['payment_method_id'] ?? null) !== $payment->stripe_payment_method_id
+            || ($intent['currency'] ?? null) !== $payment->currency
+            || ($intent['amount'] ?? null) !== $authorized
+            || ($intent['amount_capturable'] ?? null) !== $authorized
+            || ($intent['amount_received'] ?? null) !== 0
+            || ($intent['authorization_expires_at'] ?? null)?->lte(now()->addMinutes(5))) {
+            throw new PaymentException('Could not verify an unused Stripe hold for this visit.');
+        }
+    }
+
+    public function captureForBooking(CareBooking $booking, bool $notify = true, ?int $reviewedCredit = null, bool $automatic = false): CareBookingPayment|\App\Models\CareHourSettlement
     {
         Oct17RecoveryPaymentGuard::assertNormalFlowAllowed($booking);
         if ($booking->id === LynVisitCredit::BOOKING) {
@@ -824,7 +849,9 @@ class BookingPaymentService
             return $payment;
         }
 
-        if ($this->isAuthorizationExpired($payment) && data_get($payment->metadata, 'authorization_purpose') !== 'expired_hold') {
+        if ($automatic) {
+            $this->verifyAutomaticCapture($booking, $payment);
+        } elseif ($this->isAuthorizationExpired($payment) && data_get($payment->metadata, 'authorization_purpose') !== 'expired_hold') {
             try {
                 $payment = $this->authorizeForBooking($booking, forceReauthorize: true, notify: $notify);
             } catch (PaymentException $e) {

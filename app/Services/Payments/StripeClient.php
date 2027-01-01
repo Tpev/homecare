@@ -881,8 +881,15 @@ class StripeClient
         if (config('services.stripe.manual_invoice_only_customers', []) !== []) {
             // A previously authorized intent can outlive a billing-policy change.
             // Read its actual owner before attempting capture; a failed lookup must not charge.
-            $owner = $this->client()->paymentIntents->retrieve($paymentIntentId, []);
-            $this->assertBookingChargesAllowed((string) $owner->customer);
+            try {
+                $owner = $this->client()->paymentIntents->retrieve($paymentIntentId, []);
+            } catch (Throwable $e) {
+                throw new PaymentException('Unable to verify the payment owner. No capture was attempted.', $e->getMessage());
+            }
+            if (! is_string($owner->customer) || $owner->customer === '') {
+                throw new PaymentException('This authorization has no verified billing account.');
+            }
+            $this->assertBookingChargesAllowed($owner->customer);
         }
 
         try {

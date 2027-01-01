@@ -266,11 +266,38 @@ class PrepaidBookingFundingTest extends TestCase
         $funding = app(PrepaidBookingFundingService::class);
         $funding->selectForBooking($booking, $account, $owner);
         $funding->prepare($booking);
-        $booking->update(['status' => 'completed', 'worked_minutes' => 90, 'timesheet_submitted_at' => now()->subHours(25), 'completed_at' => now()->subHours(25)]);
+        $this->travelTo($booking->scheduled_start_at->copy()->addMinutes(90));
+        $booking->update(['status' => 'completed', 'worked_minutes' => 90, 'started_at' => $booking->scheduled_start_at,
+            'timesheet_submitted_at' => now(), 'completed_at' => now()]);
+        $this->travel(25)->hours();
+        $this->artisan('homecare:auto-approve-timesheets')->assertSuccessful();
         $this->artisan('homecare:auto-approve-timesheets')->assertSuccessful();
         $this->assertNotNull($booking->fresh()->family_confirmed_at);
         $this->assertSame(90, $account->balance()['used_minutes']);
         $this->assertDatabaseCount('care_booking_payments', 0);
+    }
+
+    public function test_auto_approval_leaves_old_and_underfunded_prepaid_visits_for_manual_review(): void
+    {
+        $funding = app(PrepaidBookingFundingService::class);
+        foreach ([true, false] as $legacy) {
+            [$booking, $account, $owner] = $this->fixture();
+            $funding->selectForBooking($booking, $account, $owner);
+            $funding->prepare($booking);
+            if ($legacy) {
+                $booking->forceFill(['auto_approval_enrolled_at' => null])->save();
+            }
+            $minutes = $legacy ? 90 : 140;
+            $this->travelTo($booking->scheduled_start_at->copy()->addMinutes($minutes));
+            $booking->update(['status' => 'completed', 'worked_minutes' => $minutes, 'started_at' => $booking->scheduled_start_at,
+                'timesheet_submitted_at' => now(), 'completed_at' => now()]);
+            $this->travel(25)->hours();
+            $this->artisan('homecare:auto-approve-timesheets')->assertSuccessful()->expectsOutput('Auto-approved 0 timesheet(s).');
+            $this->assertNull($booking->fresh()->auto_approval_attempted_at);
+            $this->assertNull($booking->fresh()->family_confirmed_at);
+            $this->assertSame(0, $account->balance()['used_minutes']);
+            $this->assertFalse($booking->careHourSettlement()->exists());
+        }
     }
 
     public function test_existing_source_booking_adopts_explicit_plan_preference_without_card_preparation(): void

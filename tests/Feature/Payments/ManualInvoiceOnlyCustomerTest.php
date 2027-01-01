@@ -68,10 +68,25 @@ class ManualInvoiceOnlyCustomerTest extends TestCase
         $http->shouldReceive('request')->once()->andReturnUsing(function ($method) {
             $this->assertSame('get', $method);
 
-            return [json_encode(['error' => ['type' => 'invalid_request_error', 'message' => 'Owner unavailable']]), 400, []];
+            return [json_encode(['error' => ['type' => 'invalid_request_error', 'message' => 'No such payment_intent']]), 404, []];
         });
         ApiRequestor::setHttpClient($http);
-        $this->expectException(\Stripe\Exception\InvalidRequestException::class);
+        $this->expectException(PaymentException::class);
+        $this->expectExceptionMessage('No such payment_intent');
+        app(StripeClient::class)->capturePaymentIntent('pi_unknown', 100);
+    }
+
+    public function test_missing_owner_never_attempts_capture(): void
+    {
+        $http = Mockery::mock(ClientInterface::class);
+        $http->shouldReceive('request')->once()->andReturnUsing(function ($method) {
+            $this->assertSame('get', $method);
+
+            return [json_encode(['id' => 'pi_unknown', 'object' => 'payment_intent', 'customer' => null]), 200, []];
+        });
+        ApiRequestor::setHttpClient($http);
+        $this->expectException(PaymentException::class);
+        $this->expectExceptionMessage('no verified billing account');
         app(StripeClient::class)->capturePaymentIntent('pi_unknown', 100);
     }
 

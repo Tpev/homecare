@@ -16,7 +16,8 @@ class CareBooking extends Model
 {
     // Internal compensation is accessed explicitly by authorized services, never serialized to clients.
     protected $hidden = ['caregiver_gross_rate_cents', 'caregiver_fee_policy', 'caregiver_pay_override_cents',
-        'caregiver_pay_revision', 'caregiver_pay_key', 'agreement_snapshot'];
+        'caregiver_pay_revision', 'caregiver_pay_key', 'agreement_snapshot',
+        'auto_approval_enrolled_at', 'auto_approval_attempted_at'];
 
     use BelongsToFamilyAccount, HasFactory;
 
@@ -311,6 +312,10 @@ class CareBooking extends Model
     {
         static::creating(function (CareBooking $booking): void {
             $booking->financial_reference ??= 'SHIFT-'.Str::upper((string) Str::ulid());
+            // Enroll once at creation. Never opt existing visits in on edit or resubmission.
+            $booking->auto_approval_enrolled_at = $booking->status === self::STATUS_SCHEDULED
+                && ! $booking->started_at && ! $booking->completed_at && ! $booking->timesheet_submitted_at
+                ? now() : null;
 
             if ($booking->pricing_version) {
                 return;
